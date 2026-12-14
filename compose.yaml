@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: anki
+      POSTGRES_PASSWORD: anki
+      POSTGRES_DB: anki
+    ports:
+      # Local development only: not reachable from the network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U anki -d anki"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  db:

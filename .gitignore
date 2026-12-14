@@ -42,3 +42,8 @@ out/
 
 # SQLite DBs
 *.db
+
+# Local settings and the web app build
+.env
+app/node_modules
+app/build
