@@ -23,6 +23,12 @@ const reviewCount = (username: string) =>
 		)
 	);
 
+/** Shows the answer and waits until a tap on a rating counts. */
+async function reveal(page: Page) {
+	await button(page, 'Show answer').click();
+	await page.waitForTimeout(400);
+}
+
 /** A new account with the deck "Turkish" and one note in it, on the decks screen. */
 async function withNote(page: Page): Promise<string> {
 	const username = await join(page);
@@ -42,7 +48,7 @@ async function answering(page: Page): Promise<string> {
 	const username = await withNote(page);
 	await row(page, 'Turkish').click();
 	await button(page, 'Study').click();
-	await button(page, 'Show answer').click();
+	await reveal(page);
 	return username;
 }
 
@@ -59,7 +65,7 @@ test('the cards of a deck are studied until it is done for today', async ({ page
 	await expect(page.getByText('La casa è grande.')).toHaveCount(0);
 	await expect(rating(page, 'Again')).toHaveCount(0);
 
-	await button(page, 'Show answer').click();
+	await reveal(page);
 	await expect(shown(page, 'ev')).toBeVisible();
 	await expect(shown(page, 'casa')).toBeVisible();
 	await expect(page.getByText('La casa è grande.')).toBeVisible();
@@ -73,7 +79,7 @@ test('the cards of a deck are studied until it is done for today', async ({ page
 	// The reverse card, its answer hidden again.
 	await expect(shown(page, 'casa')).toBeVisible();
 	await expect(shown(page, 'ev')).toHaveCount(0);
-	await button(page, 'Show answer').click();
+	await reveal(page);
 	await expect(shown(page, 'ev')).toBeVisible();
 	await rating(page, 'Easy').click();
 
@@ -96,15 +102,36 @@ test('the cards of a deck are studied until it is done for today', async ({ page
 test('a card rated Again comes back and can be rated again', async ({ page }) => {
 	const username = await answering(page);
 	await rating(page, 'Again').click();
-	await button(page, 'Show answer').click();
+	await reveal(page);
 	await rating(page, 'Easy').click();
 
 	// Due in a minute, and nothing else is left.
 	await expect(shown(page, 'ev')).toBeVisible();
-	await button(page, 'Show answer').click();
+	await reveal(page);
 	await rating(page, 'Easy').click();
 	await expect(page.getByRole('status')).toContainText('Done for today');
 	expect(reviewCount(username)).toBe(3);
+});
+
+test('"Show answer" tapped twice rates nothing', async ({ page }) => {
+	const username = await withNote(page);
+	await row(page, 'Turkish').click();
+	await button(page, 'Study').click();
+	const show = button(page, 'Show answer');
+	const box = (await show.boundingBox())!;
+	// Off the centre, where a rating button appears; in the middle is a gap.
+	const position = { x: box.width / 8, y: box.height / 2 };
+	let sent = 0;
+	page.on('request', (request) => {
+		if (request.url().endsWith('/review')) sent += 1;
+	});
+	await show.dblclick({ position });
+	await expect(rating(page, 'Again')).toBeVisible();
+	// Time for a rating to arrive, had one been sent.
+	await page.waitForTimeout(500);
+	expect(sent).toBe(0);
+	expect(reviewCount(username)).toBe(0);
+	await expect(shown(page, 'ev')).toBeVisible();
 });
 
 test('a rating tapped twice gives one review', async ({ page }) => {
@@ -159,7 +186,7 @@ test('a card rated elsewhere meanwhile just gives way to the next', async ({ pag
 	const username = await answering(page);
 	const other = await context.newPage();
 	await other.goto(page.url());
-	await button(other, 'Show answer').click();
+	await reveal(other);
 	await rating(other, 'Easy').click();
 	await expect(shown(other, 'casa')).toBeVisible();
 

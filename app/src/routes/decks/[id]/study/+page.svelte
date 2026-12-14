@@ -24,6 +24,10 @@
 	let deck = $state<Deck>();
 	let study = $state<Study>();
 	let answered = $state(false);
+	/** When the answer appeared. */
+	let answeredAt = 0;
+	/** The rating buttons appear where "Show answer" was: a second tap on it is not a rating. */
+	const SECOND_TAP_MS = 350;
 	let failed = $state(false);
 	/** Why the last rating did not lead to the next card. */
 	let failure = $state('');
@@ -40,10 +44,15 @@
 
 	const code = (caught: unknown) => (caught instanceof ApiError ? caught.code : 'failed');
 
+	function show() {
+		answered = true;
+		answeredAt = performance.now();
+	}
+
 	// A second tap while the first is on its way does nothing.
 	const rate = once(async (rating: number) => {
 		const card = study?.card;
-		if (!card) return;
+		if (!card || performance.now() - answeredAt < SECOND_TAP_MS) return;
 		failure = '';
 		try {
 			try {
@@ -96,7 +105,7 @@
 					{/each}
 				</div>
 			{:else}
-				<Button label={t('show_answer')} onpress={() => (answered = true)} />
+				<Button label={t('show_answer')} onpress={show} />
 			{/if}
 		</div>
 	{:else}
