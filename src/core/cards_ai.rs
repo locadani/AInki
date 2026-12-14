@@ -87,8 +87,8 @@ pub async fn transcribe(
     }
 }
 
-/// A card for a word, a sentence, or a word in a sentence. Either may be blank.
-/// With a sentence, the word is only a hint: it may be misspelled or misheard.
+/// A card for a word, or for a word in a sentence. The sentence may be blank;
+/// the word may be misspelled or misheard.
 pub async fn draft(
     pool: &PgPool,
     ai: &AiService,
@@ -98,7 +98,7 @@ pub async fn draft(
     sentence: &str,
 ) -> Result<Draft> {
     let (word, sentence) = (word.trim(), sentence.trim());
-    if word.is_empty() && sentence.is_empty() {
+    if word.is_empty() {
         return Err(Error::EmptyFields);
     }
     if longer_than(word, MAX_WORD_CHARS) || longer_than(sentence, MAX_SENTENCE_CHARS) {

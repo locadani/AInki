@@ -946,14 +946,13 @@ fn call(kind: &str, subject: &str, cost: i64) -> (String, String, i64) {
 }
 
 #[sqlx::test]
-async fn a_word_or_a_sentence_or_both_make_a_draft(pool: PgPool) {
+async fn a_word_with_or_without_a_sentence_makes_a_draft(pool: PgPool) {
     let mut ada = learner(&pool, "ada").await;
     prompts::upload(&pool, TEMPLATE.as_bytes()).await.unwrap();
     // What was given, then what the prompt says of it and whether a sentence
     // was given. The reply claims the opposite: it has no say.
     let cases = [
         (" gelmek ", "  ", "gelmek;", "gelmek", false),
-        ("", " Dün geldim. ", "Dün geldim.;", "Dün geldim.", true),
         (
             "gelmk",
             "Dün geldim.",
@@ -1083,8 +1082,11 @@ async fn a_request_that_says_nothing_or_too_much_is_not_asked(pool: PgPool) {
 
     assert_eq!(ada.card("", "").await, empty);
     assert_eq!(ada.card(" ", " \n ").await, empty);
+    // A sentence does not stand in for the word.
+    assert_eq!(ada.card("", "Dün geldim.").await, empty);
+    assert_eq!(ada.card("  ", "Dün geldim.").await, empty);
     assert_eq!(ada.card(&format!("{word}a"), "").await, refused);
-    assert_eq!(ada.card("", &format!("{sentence}a")).await, refused);
+    assert_eq!(ada.card("ev", &format!("{sentence}a")).await, refused);
     assert_eq!(ada.card(&format!("{word}a"), "Dün geldim.").await, refused);
     assert_eq!(ada.spy.fake.calls(), 0);
     assert_eq!(costs(&pool, ada.user).await, [0i64; 0]);
