@@ -36,6 +36,7 @@ impl IntoResponse for ApiError {
             Error::DeadLink => (StatusCode::GONE, "dead_link"),
             Error::WordProblem { .. } => (StatusCode::UNPROCESSABLE_ENTITY, "word_problem"),
             Error::AiSilent => (StatusCode::BAD_GATEWAY, "ai_silent"),
+            Error::AiLimit(_) => (StatusCode::TOO_MANY_REQUESTS, "ai_limit"),
             Error::Db(_) | Error::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "failed"),
         };
         // The technical text goes to the log, never to the browser.
@@ -43,8 +44,13 @@ impl IntoResponse for ApiError {
             tracing::error!("{}", self.0);
         }
         let mut body = json!({ "error": code });
-        if let Error::WordProblem { heard } = self.0 {
-            body["heard"] = heard.into();
+        match self.0 {
+            Error::WordProblem { heard } => body["heard"] = heard.into(),
+            Error::AiLimit(status) => {
+                body = json!(status);
+                body["error"] = code.into();
+            }
+            _ => {}
         }
         (status, Json(body)).into_response()
     }

@@ -1,8 +1,6 @@
 mod common;
 
 use anki::{
-    AppState,
-    config::Config,
     core::{Error, links, sessions, users},
     web::session::AdminUser,
 };
@@ -492,15 +490,7 @@ async fn admin_routes_are_only_for_admins(pool: PgPool) {
     let (boss, _) = common::admin(&pool).await;
     let router = Router::new()
         .route("/admin", get(|_: AdminUser| async { "in" }))
-        .with_state(AppState {
-            pool,
-            config: std::sync::Arc::new(Config {
-                database_url: String::new(),
-                bind: String::new(),
-                cookie_secure: false,
-                app_dir: "app/build".into(),
-            }),
-        });
+        .with_state(common::state(pool, "app/build".into()));
 
     for (client, expected) in [(Some(&boss), 200), (Some(&anna), 404), (None, 401)] {
         let mut request = Request::builder().uri("/admin");

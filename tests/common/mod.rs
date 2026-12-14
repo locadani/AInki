@@ -5,8 +5,12 @@ use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
 
 use anki::{
     AppState, build_router,
+    config::AiProvider,
     config::Config,
-    core::{links, users},
+    core::{
+        ai::{AiService, Prices},
+        links, users,
+    },
 };
 use axum::{
     Router,
@@ -74,16 +78,27 @@ fn router(pool: PgPool) -> Router {
 }
 
 fn router_serving(pool: PgPool, app_dir: PathBuf) -> Router {
+    build_router(state(pool, app_dir))
+}
+
+/// What the handlers of a server whose web app is in `app_dir` can reach.
+pub fn state(pool: PgPool, app_dir: PathBuf) -> AppState {
     let config = Config {
         database_url: String::new(),
         bind: String::new(),
         cookie_secure: false,
         app_dir,
+        ai_provider: AiProvider::OpenAi,
+        prices_file: PathBuf::from("config/prices.toml"),
     };
-    build_router(AppState {
+    // No request calls the AI yet.
+    let prices = Prices::load(&config.prices_file).unwrap();
+    let ai = AiService::new(pool.clone(), None, None, prices).unwrap();
+    AppState {
         pool,
         config: Arc::new(config),
-    })
+        ai,
+    }
 }
 
 /// Calls the app without a network socket and keeps cookies, like a browser.

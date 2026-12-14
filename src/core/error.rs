@@ -1,3 +1,5 @@
+use super::limits::LimitStatus;
+
 /// Everything that can go wrong in `core`. The web layer turns each variant
 /// into a status and a code; the app shows the matching message.
 #[derive(Debug, thiserror::Error)]
@@ -35,6 +37,8 @@ pub enum Error {
     WordProblem { heard: String },
     #[error("no answer from the AI")]
     AiSilent,
+    #[error("AI spending limit reached")]
+    AiLimit(LimitStatus),
     #[error("database error: {0}")]
     Db(#[from] sqlx::Error),
     #[error("internal error: {0}")]

@@ -37,6 +37,7 @@ src/
 └── web/         # Axum handlers: parse requests, call core, map results to JSON
 app/             # The web app (SvelteKit), built to static files that the server serves
 migrations/      # SQL migrations, applied automatically on startup
+config/          # The price list of the AI models
 tests/           # API tests against a real PostgreSQL
 ```
 
@@ -66,6 +67,8 @@ On startup, the app applies the migrations and listens on <http://localhost:3500
 | `BIND` | `0.0.0.0:3500` | Address to listen on |
 | `COOKIE_SECURE` | `true` | `false` for plain HTTP on your own machine |
 | `APP_DIR` | `app/build` | Built web app |
+| `AI_PROVIDER` | `openai` | `fake` for made-up answers in tests. There is no OpenAI provider yet, so with `openai` AI calls get no answer |
+| `PRICES_FILE` | `config/prices.toml` | What each AI model costs |
 
 `cargo test` needs the database running too. The web app's tests are `npm --prefix app test`.
 

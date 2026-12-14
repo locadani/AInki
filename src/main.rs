@@ -1,6 +1,13 @@
 use std::sync::Arc;
 
-use anki::{AppState, build_router, config::Config, core};
+use anki::{
+    AppState, build_router,
+    config::{AiProvider, Config},
+    core::{
+        self,
+        ai::{AiService, Prices, fake::Fake},
+    },
+};
 use sqlx::PgPool;
 
 #[tokio::main]
@@ -25,15 +32,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(username) = new_admin {
         return create_admin(&pool, username).await;
     }
+    let ai = ai_service(&config, pool.clone())?;
     let listener = tokio::net::TcpListener::bind(&config.bind).await?;
     tracing::info!("listening on {}", config.bind);
 
     let state = AppState {
         pool,
         config: Arc::new(config),
+        ai,
     };
     axum::serve(listener, build_router(state)).await?;
     Ok(())
+}
+
+/// The AI as the settings ask for it. A price list that cannot be read, or that
+/// lacks a model in use, stops the server here.
+fn ai_service(config: &Config, pool: PgPool) -> core::Result<AiService> {
+    let prices = Prices::load(&config.prices_file)?;
+    match config.ai_provider {
+        // No real provider yet: nothing is called, and nothing is paid.
+        AiProvider::OpenAi => AiService::new(pool, None, None, prices),
+        AiProvider::Fake => {
+            let fake = Arc::new(Fake::new());
+            AiService::new(pool, Some(fake.clone()), Some(fake), prices)
+        }
+    }
 }
 
 /// Makes an admin account, with the password read from standard input.

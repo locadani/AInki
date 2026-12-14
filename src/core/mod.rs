@@ -1,9 +1,11 @@
 //! Rules and database access. Nothing here knows about HTTP or Axum.
 
+pub mod ai;
 pub mod db;
 pub mod decks;
 mod error;
 pub mod languages;
+pub mod limits;
 pub mod links;
 pub mod notes;
 pub mod password;

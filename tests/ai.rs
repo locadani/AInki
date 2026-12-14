@@ -1,0 +1,637 @@
+//! Spending limits, and the one way to call an AI provider.
+
+mod common;
+
+use std::{sync::Arc, time::Duration};
+
+use anki::{
+    core::{
+        Error,
+        ai::{
+            AiError, AiService, Kind, Meta, ModelId, Prices, Reply, SpeechModel, TextModel, Usage,
+            fake::Fake,
+        },
+        limits::{self, Period},
+    },
+    web::error::ApiError,
+};
+use axum::{body::to_bytes, http::StatusCode, response::IntoResponse};
+use chrono::{DateTime, Utc};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+const PRICES: &str = r#"
+[[price]]
+provider = "fake"
+model = "fake-text"
+input_per_million = 1.0
+output_per_million = 4.0
+
+[[price]]
+provider = "fake"
+model = "fake-speech"
+per_minute = 0.006
+max_per_call = 0.05
+"#;
+
+/// 1000 tokens in and 500 out, at the prices above.
+const REPLY_COST: i64 = 3_000;
+/// The prompt `abcd` and the schema `{}` are 6 bytes, then 1500 tokens out.
+const TEXT_MAX: i64 = 6 + 6_000;
+const SPEECH_MAX: i64 = 50_000;
+
+fn reply() -> Reply {
+    Reply {
+        text: "hello".to_string(),
+        usage: Usage::Tokens {
+            input: 1_000,
+            output: 500,
+        },
+    }
+}
+
+fn transcript() -> Reply {
+    Reply {
+        text: "ev".to_string(),
+        usage: Usage::Seconds(10.5),
+    }
+}
+
+fn prices(text: &str) -> Prices {
+    Prices::parse(text).unwrap()
+}
+
+fn service(pool: &PgPool, fake: &Fake) -> AiService {
+    let text: Arc<dyn TextModel> = Arc::new(fake.clone());
+    let speech: Arc<dyn SpeechModel> = Arc::new(fake.clone());
+    AiService::new(pool.clone(), Some(text), Some(speech), prices(PRICES)).unwrap()
+}
+
+fn meta(user_id: Uuid) -> Meta {
+    Meta {
+        user_id,
+        kind: Kind::NewCard,
+        deck_id: None,
+        subject: "word".to_string(),
+    }
+}
+
+fn voice(user_id: Uuid) -> Meta {
+    Meta {
+        kind: Kind::Transcription,
+        subject: String::new(),
+        ..meta(user_id)
+    }
+}
+
+async fn ask(ai: &AiService, user: Uuid) -> Result<String, Error> {
+    ai.text(meta(user), "abcd", &json!({})).await
+}
+
+async fn hear(ai: &AiService, user: Uuid) -> Result<String, Error> {
+    ai.speech(voice(user), b"sound".to_vec(), "audio/webm", "")
+        .await
+}
+
+fn utc(text: &str) -> DateTime<Utc> {
+    text.parse().unwrap()
+}
+
+async fn spend(pool: &PgPool, user: Uuid, micros: i64, at: DateTime<Utc>) {
+    sqlx::query(
+        "insert into ai_costs (user_id, at, kind, provider, model, cost_micros)
+         values ($1, $2, 'new_card', 'fake', 'fake-text', $3)",
+    )
+    .bind(user)
+    .bind(at)
+    .bind(micros)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Kind, provider, model, subject and cost of each call, oldest first.
+type Row = (String, String, String, String, i64);
+
+async fn rows(pool: &PgPool, user: Uuid) -> Vec<Row> {
+    sqlx::query_as(
+        "select kind, provider, model, subject, cost_micros
+         from ai_costs where user_id = $1 order by at",
+    )
+    .bind(user)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn costs(pool: &PgPool, user: Uuid) -> Vec<i64> {
+    rows(pool, user)
+        .await
+        .into_iter()
+        .map(|row| row.4)
+        .collect()
+}
+
+async fn set_default(pool: &PgPool, micros: i64) {
+    sqlx::query("update app_settings set default_monthly_limit_micros = $1")
+        .bind(micros)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn set_own(pool: &PgPool, user: Uuid, micros: Option<i64>) {
+    sqlx::query("update users set monthly_limit_micros = $2 where id = $1")
+        .bind(user)
+        .bind(micros)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn set_zone(pool: &PgPool, user: Uuid, zone: &str) {
+    sqlx::query("update users set time_zone = $2 where id = $1")
+        .bind(user)
+        .bind(zone)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn until_called(fake: &Fake) {
+    while fake.calls() == 0 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+fn reached(result: Result<String, Error>) -> Period {
+    match result {
+        Err(Error::AiLimit(status)) => status.reached.unwrap(),
+        other => panic!("not refused by a limit: {other:?}"),
+    }
+}
+
+#[sqlx::test]
+async fn a_call_is_recorded_with_what_it_cost(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let fake = Fake::new();
+    fake.script(Ok(reply()));
+
+    let text = ask(&service(&pool, &fake), user).await.unwrap();
+
+    assert_eq!(text, "hello");
+    let row = |text: &str| text.to_string();
+    assert_eq!(
+        rows(&pool, user).await,
+        [(
+            row("new_card"),
+            row("fake"),
+            row("fake-text"),
+            row("word"),
+            REPLY_COST
+        )]
+    );
+}
+
+#[sqlx::test]
+async fn a_transcription_is_recorded_with_its_transcript(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let fake = Fake::new();
+    fake.script(Ok(transcript()));
+
+    let text = hear(&service(&pool, &fake), user).await.unwrap();
+
+    assert_eq!(text, "ev");
+    let row = |text: &str| text.to_string();
+    // 10.5 seconds at 6000 micros a minute.
+    assert_eq!(
+        rows(&pool, user).await,
+        [(
+            row("transcription"),
+            row("fake"),
+            row("fake-speech"),
+            row("ev"),
+            1_050
+        )]
+    );
+}
+
+#[sqlx::test]
+async fn the_daily_limit_is_a_twentieth_of_the_monthly_one(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let (_, other) = common::user(&pool, "bob").await;
+    let fake = Fake::new();
+    let ai = service(&pool, &fake);
+    spend(&pool, user, 49_999, Utc::now()).await;
+
+    ask(&ai, user).await.unwrap();
+    assert_eq!(fake.calls(), 1);
+
+    spend(&pool, other, 50_000, Utc::now()).await;
+    assert_eq!(reached(ask(&ai, other).await), Period::Day);
+    assert_eq!(reached(hear(&ai, other).await), Period::Day);
+    assert_eq!(fake.calls(), 1);
+    assert_eq!(costs(&pool, other).await, [50_000]);
+}
+
+#[sqlx::test]
+async fn the_status_says_what_is_used_and_left(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let (_, other) = common::user(&pool, "bob").await;
+    let now = utc("2026-12-14T12:00:00Z");
+    spend(&pool, user, 20_000, now).await;
+    spend(&pool, user, 100_000, utc("2026-12-02T12:00:00Z")).await;
+    spend(&pool, other, 900_000, now).await;
+
+    let status = limits::status(&pool, user, now).await.unwrap();
+
+    assert_eq!(status.used_today, 20_000);
+    assert_eq!(status.left_today, 30_000);
+    assert_eq!(status.used_month, 120_000);
+    assert_eq!(status.left_month, 880_000);
+    assert_eq!(status.reached, None);
+
+    // More than the limit leaves nothing, not less than nothing.
+    spend(&pool, user, 2_000_000, now).await;
+    let status = limits::status(&pool, user, now).await.unwrap();
+    assert_eq!((status.left_today, status.left_month), (0, 0));
+    // Both limits are reached: the month is the one that is said.
+    assert_eq!(status.reached, Some(Period::Month));
+}
+
+#[sqlx::test]
+async fn a_month_used_up_refuses_the_call(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let fake = Fake::new();
+    spend(&pool, user, 1_000_000, Utc::now()).await;
+
+    let result = ask(&service(&pool, &fake), user).await;
+
+    assert_eq!(reached(result), Period::Month);
+    assert_eq!(fake.calls(), 0);
+    assert_eq!(costs(&pool, user).await, [1_000_000]);
+}
+
+#[sqlx::test]
+async fn a_users_own_limit_goes_before_the_default(pool: PgPool) {
+    let (_, own) = common::user(&pool, "ada").await;
+    let (_, default) = common::user(&pool, "bob").await;
+    set_own(&pool, own, Some(2_000_000)).await;
+    let now = Utc::now();
+    let left = async |user| limits::status(&pool, user, now).await.unwrap().left_month;
+
+    assert_eq!(left(own).await, 2_000_000);
+    assert_eq!(left(default).await, 1_000_000);
+
+    set_default(&pool, 3_000_000).await;
+    assert_eq!(left(own).await, 2_000_000);
+    assert_eq!(left(default).await, 3_000_000);
+
+    set_own(&pool, own, None).await;
+    assert_eq!(left(own).await, 3_000_000);
+
+    set_own(&pool, own, Some(0)).await;
+    let status = limits::status(&pool, own, now).await.unwrap();
+    assert_eq!(status.reached, Some(Period::Month));
+}
+
+#[sqlx::test]
+async fn the_day_begins_at_midnight_where_the_user_is(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    set_zone(&pool, user, "Europe/Rome").await;
+    // 23:30 in Rome, an hour ahead of UTC in winter.
+    spend(&pool, user, 100, utc("2026-12-14T22:30:00Z")).await;
+    let today = async |now| limits::status(&pool, user, utc(now)).await.unwrap();
+    assert_eq!(today("2026-12-14T22:45:00Z").await.used_today, 100);
+
+    // 00:30 of the next day in Rome.
+    spend(&pool, user, 7, utc("2026-12-14T23:30:00Z")).await;
+    assert_eq!(today("2026-12-14T23:45:00Z").await.used_today, 7);
+
+    // The hour at which a study day starts has no say.
+    for hour in [0, 12, 23] {
+        sqlx::query("update users set day_start_hour = $2 where id = $1")
+            .bind(user)
+            .bind(hour as i16)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let status = today("2026-12-15T08:00:00Z").await;
+        assert_eq!(status.used_today, 7, "day start {hour}");
+        assert_eq!(status.used_month, 107);
+    }
+}
+
+#[sqlx::test]
+async fn the_month_begins_at_midnight_utc(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    spend(&pool, user, 5, utc("2026-11-30T23:59:59Z")).await;
+    spend(&pool, user, 11, utc("2026-12-01T00:00:00Z")).await;
+    let status = async |now| limits::status(&pool, user, utc(now)).await.unwrap();
+
+    // The 2nd already where the user is.
+    set_zone(&pool, user, "Pacific/Auckland").await;
+    let ahead = status("2026-12-01T12:00:00Z").await;
+    assert_eq!((ahead.used_today, ahead.used_month), (0, 11));
+
+    // Still November where the user is: the day reaches into the month before.
+    set_zone(&pool, user, "America/New_York").await;
+    let behind = status("2026-12-01T00:30:00Z").await;
+    assert_eq!((behind.used_today, behind.used_month), (16, 11));
+}
+
+#[sqlx::test]
+async fn a_refused_call_costs_nothing(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let fake = Fake::new();
+    let ai = service(&pool, &fake);
+    fake.script(Err(AiError::Refused("bad request".to_string())));
+    fake.script(Err(AiError::Refused("bad request".to_string())));
+
+    assert!(matches!(ask(&ai, user).await, Err(Error::AiSilent)));
+    assert!(matches!(hear(&ai, user).await, Err(Error::AiSilent)));
+
+    assert_eq!(costs(&pool, user).await, [0, 0]);
+}
+
+#[sqlx::test]
+async fn a_call_with_no_answer_is_recorded_at_the_most_it_could_cost(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let fake = Fake::new();
+    let ai = service(&pool, &fake);
+    fake.script(Err(AiError::NoAnswer("connection reset".to_string())));
+    fake.script(Err(AiError::NoAnswer("connection reset".to_string())));
+
+    assert!(matches!(ask(&ai, user).await, Err(Error::AiSilent)));
+    assert!(matches!(hear(&ai, user).await, Err(Error::AiSilent)));
+
+    assert_eq!(costs(&pool, user).await, [TEXT_MAX, SPEECH_MAX]);
+}
+
+#[sqlx::test]
+async fn the_most_is_recorded_before_the_provider_answers(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let fake = Fake::new();
+    fake.script(Ok(reply()));
+    fake.set_delay(Duration::from_millis(300));
+    let ai = service(&pool, &fake);
+    let call = tokio::spawn(async move { ask(&ai, user).await });
+
+    until_called(&fake).await;
+    // What a crash of the server would leave behind.
+    assert_eq!(costs(&pool, user).await, [TEXT_MAX]);
+
+    call.await.unwrap().unwrap();
+    assert_eq!(costs(&pool, user).await, [REPLY_COST]);
+}
+
+#[sqlx::test]
+async fn a_provider_has_a_minute_to_answer(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let fake = Fake::new();
+    fake.set_delay(Duration::from_secs(120));
+    let ai = service(&pool, &fake);
+    let call = tokio::spawn(async move { ask(&ai, user).await });
+    until_called(&fake).await;
+
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(61)).await;
+    tokio::time::resume();
+
+    assert!(matches!(call.await.unwrap(), Err(Error::AiSilent)));
+    assert_eq!(costs(&pool, user).await, [TEXT_MAX]);
+}
+
+#[sqlx::test]
+async fn a_call_nobody_waits_for_any_more_is_still_recorded(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let fake = Fake::new();
+    fake.script(Ok(reply()));
+    fake.set_delay(Duration::from_millis(200));
+    let ai = service(&pool, &fake);
+
+    // The request is dropped while the provider is at work.
+    tokio::select! {
+        _ = ask(&ai, user) => panic!("the call was not dropped"),
+        _ = until_called(&fake) => {}
+    }
+
+    for _ in 0..500 {
+        if costs(&pool, user).await == [REPLY_COST] {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the row holds {:?}", costs(&pool, user).await);
+}
+
+#[sqlx::test]
+async fn two_calls_at_once_cannot_both_use_the_last_of_the_limit(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let fake = Fake::new();
+    let ai = service(&pool, &fake);
+    spend(&pool, user, 49_999, Utc::now()).await;
+    // Costs can be read but not written, so that the first call has checked the
+    // limit and not yet taken its share while the second gets as far as it can.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("lock table ai_costs in exclusive mode")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let start = || {
+        let ai = ai.clone();
+        tokio::spawn(async move { ask(&ai, user).await })
+    };
+    let (first, second) = (start(), start());
+    common::blocked(&pool, 1).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    held.commit().await.unwrap();
+
+    let results = (first.await.unwrap(), second.await.unwrap());
+    let refused = match results {
+        (Ok(_), refused @ Err(_)) | (refused @ Err(_), Ok(_)) => refused,
+        other => panic!("not one of each: {other:?}"),
+    };
+    assert_eq!(reached(refused), Period::Day);
+    assert_eq!(fake.calls(), 1);
+}
+
+#[sqlx::test]
+async fn one_users_call_does_not_wait_for_anothers(pool: PgPool) {
+    let (_, slow) = common::user(&pool, "ada").await;
+    let (_, quick) = common::user(&pool, "bob").await;
+    let fake = Fake::new();
+    let ai = service(&pool, &fake);
+    fake.set_delay(Duration::from_secs(30));
+    let waiting = ai.clone();
+    let call = tokio::spawn(async move { ask(&waiting, slow).await });
+    until_called(&fake).await;
+
+    fake.set_delay(Duration::ZERO);
+    tokio::time::timeout(Duration::from_secs(5), ask(&ai, quick))
+        .await
+        .expect("held up by another user's call")
+        .unwrap();
+    call.abort();
+}
+
+#[sqlx::test]
+async fn a_call_cannot_be_recorded_against_another_users_deck(pool: PgPool) {
+    let (mut owner, _) = common::user(&pool, "ada").await;
+    let (_, user) = common::user(&pool, "bob").await;
+    let (status, deck) = owner
+        .post(
+            "/api/decks",
+            json!({"name": "Turkish", "learning": "tr", "starting": "it"}),
+        )
+        .await;
+    assert_eq!(status, 200, "{deck}");
+    let deck_id = deck["id"].as_str().unwrap().parse().unwrap();
+    let fake = Fake::new();
+
+    let meta = Meta {
+        deck_id: Some(deck_id),
+        ..meta(user)
+    };
+    let result = service(&pool, &fake).text(meta, "abcd", &json!({})).await;
+
+    assert!(matches!(result, Err(Error::NotFound)));
+    assert_eq!(fake.calls(), 0);
+    assert!(rows(&pool, user).await.is_empty());
+}
+
+#[sqlx::test]
+async fn without_a_provider_the_ai_is_silent_and_nothing_is_recorded(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let ai = AiService::new(pool.clone(), None, None, prices("")).unwrap();
+
+    assert!(matches!(ask(&ai, user).await, Err(Error::AiSilent)));
+    assert!(matches!(hear(&ai, user).await, Err(Error::AiSilent)));
+    assert!(rows(&pool, user).await.is_empty());
+}
+
+#[sqlx::test]
+async fn the_fake_answers_a_card_and_a_transcript_of_its_own(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let ai = service(&pool, &Fake::new());
+    let card = async |prompt: &str| -> Result<Value, Error> {
+        let text: String = ai.text(meta(user), prompt, &json!({})).await?;
+        Ok(serde_json::from_str(&text).unwrap())
+    };
+
+    assert_eq!(card("ev").await.unwrap()["problem"], false);
+    assert_eq!(card("a __problem__").await.unwrap()["problem"], true);
+    assert!(matches!(card("__silent__").await, Err(Error::AiSilent)));
+    assert_eq!(hear(&ai, user).await.unwrap(), "ev");
+    let silent = ai.speech(voice(user), b"__silent__".to_vec(), "audio/webm", "");
+    assert!(matches!(silent.await, Err(Error::AiSilent)));
+}
+
+#[tokio::test]
+async fn a_reached_limit_is_answered_with_what_is_used_and_left() {
+    let status = limits::LimitStatus {
+        used_today: 50_000,
+        left_today: 0,
+        used_month: 60_000,
+        left_month: 940_000,
+        reached: Some(Period::Day),
+    };
+
+    let response = ApiError::from(Error::AiLimit(status)).into_response();
+
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap(),
+        json!({
+            "error": "ai_limit",
+            "used_today": 50_000,
+            "left_today": 0,
+            "used_month": 60_000,
+            "left_month": 940_000,
+            "period": "day",
+        })
+    );
+}
+
+fn model(name: &str) -> ModelId {
+    ModelId {
+        provider: "fake".to_string(),
+        model: name.to_string(),
+    }
+}
+
+#[test]
+fn a_cost_is_rounded_up_to_the_next_micro() {
+    let prices = prices(
+        r#"
+        [[price]]
+        provider = "fake"
+        model = "a"
+        input_per_million = 0.1
+        output_per_million = 0.4
+        per_minute = 0.006
+        "#,
+    );
+    let cost = |usage| prices.cost_micros(&model("a"), &usage).unwrap();
+    let tokens = |input, output| cost(Usage::Tokens { input, output });
+
+    assert_eq!(tokens(0, 0), 0);
+    assert_eq!(tokens(1, 0), 1);
+    // Exactly 100 micros: no rounding error adds one.
+    assert_eq!(tokens(1_000, 0), 100);
+    assert_eq!(tokens(1_000, 1), 101);
+    assert_eq!(cost(Usage::Seconds(10.0)), 1_000);
+    assert_eq!(cost(Usage::Seconds(10.001)), 1_001);
+    assert_eq!(prices.cost_micros(&model("b"), &Usage::Seconds(1.0)), None);
+}
+
+#[sqlx::test]
+async fn a_model_without_a_price_stops_the_start(pool: PgPool) {
+    let start = |text: bool, list: &str| {
+        let fake = Arc::new(Fake::new());
+        let text_model: Option<Arc<dyn TextModel>> = text.then(|| fake.clone() as _);
+        let speech_model: Option<Arc<dyn SpeechModel>> = (!text).then_some(fake as _);
+        AiService::new(pool.clone(), text_model, speech_model, prices(list)).map(|_| ())
+    };
+    let entry = |model: &str, fields: &str| {
+        format!("[[price]]\nprovider = \"fake\"\nmodel = \"{model}\"\n{fields}")
+    };
+    let refused = |result: Result<(), Error>| result.unwrap_err().to_string();
+
+    assert!(refused(start(true, "")).contains("fake-text"));
+    assert!(refused(start(false, "")).contains("fake-speech"));
+    // A price that leaves part of a call unpriced is no price.
+    assert!(start(true, &entry("fake-text", "input_per_million = 1.0")).is_err());
+    assert!(start(false, &entry("fake-speech", "per_minute = 1.0")).is_err());
+    assert!(start(false, &entry("fake-speech", "max_per_call = 1.0")).is_err());
+}
+
+#[test]
+fn a_price_list_that_cannot_be_trusted_is_not_read() {
+    let entry = |fields: &str| format!("[[price]]\nprovider = \"a\"\nmodel = \"b\"\n{fields}\n");
+
+    assert!(Prices::parse(&entry("input_per_million = -1.0")).is_err());
+    assert!(Prices::parse(&entry("per_minute = nan")).is_err());
+    assert!(Prices::parse(&entry("per_minit = 1.0")).is_err());
+    assert!(Prices::parse(&(entry("") + &entry(""))).is_err());
+    assert!(Prices::load("config/no-such-file.toml").is_err());
+}
+
+#[test]
+fn the_price_list_of_the_repository_covers_the_fake() {
+    let prices = Prices::load("config/prices.toml").unwrap();
+    let usage = Usage::Tokens {
+        input: 1,
+        output: 1,
+    };
+
+    assert!(prices.cost_micros(&model("fake-text"), &usage).is_some());
+    assert!(prices.max_cost_micros(&model("fake-speech"), 0).is_some());
+    assert!(
+        prices
+            .cost_micros(&model("fake-speech"), &Usage::Seconds(1.0))
+            .is_some()
+    );
+}

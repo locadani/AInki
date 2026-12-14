@@ -7,10 +7,21 @@ pub struct Config {
     pub bind: String,
     pub cookie_secure: bool,
     pub app_dir: PathBuf,
+    pub ai_provider: AiProvider,
+    pub prices_file: PathBuf,
+}
+
+/// Who answers the AI calls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiProvider {
+    OpenAi,
+    /// Made-up answers, for tests.
+    Fake,
 }
 
 impl Config {
-    /// Panics if `DATABASE_URL` is not set: the server cannot start without it.
+    /// Panics if `DATABASE_URL` is not set, or `AI_PROVIDER` is set to a name
+    /// there is no provider for: the server cannot start like that.
     pub fn from_env() -> Config {
         Config::from_vars(|name| std::env::var(name).ok())
     }
@@ -23,6 +34,14 @@ impl Config {
             cookie_secure: var("COOKIE_SECURE").is_none_or(|value| value != "false"),
             app_dir: var("APP_DIR")
                 .unwrap_or_else(|| "app/build".to_string())
+                .into(),
+            ai_provider: match var("AI_PROVIDER").as_deref() {
+                None | Some("openai") => AiProvider::OpenAi,
+                Some("fake") => AiProvider::Fake,
+                Some(other) => panic!("AI_PROVIDER is openai or fake, not {other}"),
+            },
+            prices_file: var("PRICES_FILE")
+                .unwrap_or_else(|| "config/prices.toml".to_string())
                 .into(),
         }
     }
@@ -47,6 +66,8 @@ mod tests {
         assert_eq!(config.bind, "0.0.0.0:3500");
         assert!(config.cookie_secure);
         assert_eq!(config.app_dir, PathBuf::from("app/build"));
+        assert_eq!(config.ai_provider, AiProvider::OpenAi);
+        assert_eq!(config.prices_file, PathBuf::from("config/prices.toml"));
     }
 
     #[test]
@@ -56,9 +77,19 @@ mod tests {
             ("BIND", "127.0.0.1:8080"),
             ("COOKIE_SECURE", "false"),
             ("APP_DIR", "/srv/app"),
+            ("AI_PROVIDER", "fake"),
+            ("PRICES_FILE", "/srv/prices.toml"),
         ]);
         assert_eq!(config.bind, "127.0.0.1:8080");
         assert!(!config.cookie_secure);
         assert_eq!(config.app_dir, PathBuf::from("/srv/app"));
+        assert_eq!(config.ai_provider, AiProvider::Fake);
+        assert_eq!(config.prices_file, PathBuf::from("/srv/prices.toml"));
+    }
+
+    #[test]
+    #[should_panic(expected = "AI_PROVIDER")]
+    fn a_provider_there_is_none_of_stops_the_start() {
+        config(&[("DATABASE_URL", "postgres://db"), ("AI_PROVIDER", "fkae")]);
     }
 }
