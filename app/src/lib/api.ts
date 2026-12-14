@@ -1,0 +1,39 @@
+/** A call that did not succeed. `code` picks the message the user sees. */
+export class ApiError extends Error {
+	readonly code: string;
+	/** What the server sent along with the code, such as `heard`. */
+	readonly data: any;
+
+	constructor(code: string, data: any = {}) {
+		super(code);
+		this.code = code;
+		this.data = data;
+	}
+}
+
+/**
+ * Calls the server. Every answer of the API is JSON, so anything else, like no
+ * answer at all, is the code `failed`.
+ */
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+	const request: RequestInit =
+		body === undefined
+			? { method }
+			: {
+					method,
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify(body)
+				};
+	let response: Response;
+	let answer: any;
+	try {
+		response = await fetch(path, request);
+		answer = await response.json();
+	} catch {
+		throw new ApiError('failed');
+	}
+	if (response.ok) return answer as T;
+
+	const { error, ...extra } = answer ?? {};
+	throw new ApiError(typeof error === 'string' ? error : 'failed', extra);
+}

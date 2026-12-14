@@ -2,7 +2,7 @@
 
 A self-hosted, multi-user spaced repetition app written in Rust. You can add cards from anywhere with an internet connection, not only from a desktop.
 
-> **Status:** being rewritten for its first release. So far there is an empty JSON API on PostgreSQL.
+> **Status:** being rewritten for its first release. So far there are accounts in the JSON API and the parts the web app's screens will be made of, but no screens yet.
 
 ## Why I'm building this
 
@@ -35,6 +35,7 @@ src/
 ├── config.rs    # Settings from the environment
 ├── core/        # Rules and database access. Knows nothing about HTTP.
 └── web/         # Axum handlers: parse requests, call core, map results to JSON
+app/             # The web app (SvelteKit), built to static files that the server serves
 migrations/      # SQL migrations, applied automatically on startup
 tests/           # API tests against a real PostgreSQL
 ```
@@ -45,13 +46,15 @@ The main design rule: **`core` never depends on Axum.** It returns a typed `core
 
 - [Axum](https://github.com/tokio-rs/axum): web framework
 - [sqlx](https://github.com/launchbadge/sqlx) with PostgreSQL 17: database access and migrations
+- [SvelteKit](https://svelte.dev/docs/kit) with TypeScript and Vitest: the web app
 
 ## Running locally
 
-Requires a recent stable Rust toolchain (edition 2024) and Docker.
+Requires a recent stable Rust toolchain (edition 2024), Node.js 26 and Docker.
 
 ```sh
 cp .env.example .env    # once
+npm --prefix app ci && npm --prefix app run build
 docker compose up -d && cargo run
 ```
 
@@ -62,6 +65,6 @@ On startup, the app applies the migrations and listens on <http://localhost:3500
 | `DATABASE_URL` | none, required | PostgreSQL connection |
 | `BIND` | `0.0.0.0:3500` | Address to listen on |
 | `COOKIE_SECURE` | `true` | `false` for plain HTTP on your own machine |
-| `APP_DIR` | `app/build` | Built web app (not served yet) |
+| `APP_DIR` | `app/build` | Built web app |
 
-`cargo test` needs the database running too.
+`cargo test` needs the database running too. The web app's tests are `npm --prefix app test`.

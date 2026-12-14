@@ -52,11 +52,15 @@ pub async fn logged_in(pool: &PgPool, username: &str) -> Client {
 }
 
 fn router(pool: PgPool) -> Router {
+    router_serving(pool, PathBuf::from("app/build"))
+}
+
+fn router_serving(pool: PgPool, app_dir: PathBuf) -> Router {
     let config = Config {
         database_url: String::new(),
         bind: String::new(),
         cookie_secure: false,
-        app_dir: PathBuf::from("app/build"),
+        app_dir,
     };
     build_router(AppState {
         pool,
@@ -74,6 +78,14 @@ impl Client {
     pub fn new(pool: PgPool) -> Self {
         Client {
             router: router(pool),
+            cookies: BTreeMap::new(),
+        }
+    }
+
+    /// A browser at a server whose web app is in `app_dir`.
+    pub fn serving(pool: PgPool, app_dir: PathBuf) -> Self {
+        Client {
+            router: router_serving(pool, app_dir),
             cookies: BTreeMap::new(),
         }
     }

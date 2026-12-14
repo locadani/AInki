@@ -1,0 +1,64 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { api, ApiError } from './api';
+
+function answerWith(response: Response | Error) {
+	const fetch = vi.fn(async () => {
+		if (response instanceof Error) throw response;
+		return response;
+	});
+	vi.stubGlobal('fetch', fetch);
+	return fetch;
+}
+
+async function failureOf(promise: Promise<unknown>): Promise<ApiError> {
+	const error = await promise.then(
+		() => expect.unreachable('the call succeeded'),
+		(error: unknown) => error
+	);
+	expect(error).toBeInstanceOf(ApiError);
+	return error as ApiError;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('api', () => {
+	it('returns the JSON of a success', async () => {
+		answerWith(Response.json({ username: 'ada' }));
+		expect(await api('GET', '/api/me')).toEqual({ username: 'ada' });
+	});
+
+	it('sends the body as JSON', async () => {
+		const fetch = answerWith(Response.json({}));
+		await api('POST', '/api/login', { username: 'ada' });
+		expect(fetch).toHaveBeenCalledWith('/api/login', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: '{"username":"ada"}'
+		});
+	});
+
+	it('sends no body and no content type without one', async () => {
+		const fetch = answerWith(Response.json({}));
+		await api('GET', '/api/me');
+		expect(fetch).toHaveBeenCalledWith('/api/me', { method: 'GET' });
+	});
+
+	it('throws the code of an error, with what came with it', async () => {
+		answerWith(Response.json({ error: 'word_problem', heard: 'gelmek' }, { status: 422 }));
+		const error = await failureOf(api('POST', '/api/x', {}));
+		expect(error.code).toBe('word_problem');
+		expect(error.data).toEqual({ heard: 'gelmek' });
+	});
+
+	it.each([
+		['no network', new TypeError('Failed to fetch')],
+		['a success that is not JSON', new Response('<html>')],
+		['an error that is not JSON', new Response('Bad Gateway', { status: 502 })],
+		['an error without a code', Response.json({}, { status: 500 })],
+		['an error that is JSON null', Response.json(null, { status: 500 })]
+	])('says "failed" on %s', async (_, response) => {
+		answerWith(response);
+		expect((await failureOf(api('GET', '/api/me'))).code).toBe('failed');
+	});
+});
