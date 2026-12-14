@@ -46,9 +46,10 @@ pub async fn upload(pool: &PgPool, file: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// The file as a prompt: text of a sensible length that says something, with
-/// no control character other than those of line ends and tabs.
-fn text_of(file: &[u8]) -> Option<&str> {
+/// The file as a prompt, or None if it cannot be one: it must be text of a
+/// sensible length that says something, with no control character other than
+/// those of line ends and tabs.
+pub fn text_of(file: &[u8]) -> Option<&str> {
     if file.len() > MAX_BYTES {
         return None;
     }

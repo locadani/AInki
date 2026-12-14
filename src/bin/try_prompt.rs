@@ -44,6 +44,13 @@ fn args(given: &[&str]) -> Option<Args> {
     })
 }
 
+/// The prompt of a file, refused when an upload of it would be.
+fn template_of(path: &str, file: &[u8]) -> Result<String, String> {
+    prompts::text_of(file).map(str::to_string).ok_or_else(|| {
+        format!("{path}: an upload would refuse it (empty, too long, or not plain UTF-8 text)")
+    })
+}
+
 /// Each request of the file: the input, and the word wanted from it if named.
 fn requests(file: &str) -> Vec<(&str, &str)> {
     file.lines()
@@ -112,10 +119,10 @@ async fn main() -> ExitCode {
 }
 
 async fn run(args: Args) -> Result<(), Box<dyn Error>> {
-    let read =
-        |path: &str| std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"));
-    let template = read(&args.prompt_file)?;
-    let words = read(&args.words_file)?;
+    let read = |path: &str| std::fs::read(path).map_err(|error| format!("{path}: {error}"));
+    let template = template_of(&args.prompt_file, &read(&args.prompt_file)?)?;
+    let words = String::from_utf8(read(&args.words_file)?)
+        .map_err(|error| format!("{}: {error}", args.words_file))?;
 
     let var = |name: &str| std::env::var(name).ok();
     let settings = OpenAiSettings::from_vars(var);
@@ -183,6 +190,25 @@ mod tests {
         assert_eq!(line("p.txt --learning de --starting it"), None);
         assert_eq!(line("p.txt w.txt x --learning de --starting it"), None);
         assert_eq!(line("p.txt w.txt --learning de --starting"), None);
+    }
+
+    #[test]
+    fn a_prompt_file_an_upload_would_refuse_is_refused() {
+        let too_long = vec![b'a'; 65_537];
+        for file in [
+            b"".to_vec(),
+            b" \n".to_vec(),
+            b"\xff".to_vec(),
+            b"a\0b".to_vec(),
+            too_long,
+        ] {
+            let why = template_of("p.txt", &file).unwrap_err();
+            assert!(why.contains("p.txt"), "{why}");
+        }
+        assert_eq!(
+            template_of("p.txt", b"{{input}}\r\n\t"),
+            Ok("{{input}}\r\n\t".to_string())
+        );
     }
 
     #[test]
