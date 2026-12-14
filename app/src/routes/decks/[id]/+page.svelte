@@ -1,6 +1,6 @@
 <!-- One deck: its cards, a search in them, and what can be done with the deck itself. -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, api } from '#lib/api.ts';
@@ -13,6 +13,7 @@
 	import { namesInside, type Deck } from '#lib/decks.ts';
 	import { errorText, t } from '#lib/i18n/index.ts';
 	import { once } from '#lib/once.ts';
+	import { doneText, type Study } from '#lib/study.ts';
 
 	const id = page.params.id as string;
 	const url = `/api/decks/${encodeURIComponent(id)}`;
@@ -35,6 +36,12 @@
 	/** Every deck, for the delete warning to name those inside this one. */
 	let decks: Deck[] = [];
 	let failed = $state(false);
+	/** Why "Study" could not tell what there is to study. */
+	let studyFailure = $state('');
+	/** What the "Nothing to study" popup says, while it is open. */
+	let nothing = $state('');
+	let left = false;
+	onDestroy(() => (left = true));
 
 	let menuOpen = $state(false);
 	/** What the "Rename deck" popup holds, while it is open. */
@@ -71,6 +78,19 @@
 			if (mine === searches) searchFailure = code(caught);
 		}
 	}
+
+	const study = once(async () => {
+		studyFailure = '';
+		try {
+			const { card, day_start_hour } = await api<Study>('GET', `${url}/study`);
+			// Not once this screen has been left for another.
+			if (left || !deck) return;
+			if (card) await goto(`/decks/${id}/study`);
+			else nothing = doneText(deck.name, day_start_hour);
+		} catch (caught) {
+			studyFailure = code(caught);
+		}
+	});
 
 	function askRename() {
 		menuOpen = false;
@@ -161,6 +181,19 @@
 		{/each}
 		{#if query && !notes.length}<p>{t('no_match')}</p>{/if}
 	</div>
+	<div class="study">
+		{#if studyFailure}<Notice kind="error" text={errorText(studyFailure)} />{/if}
+		<Button label={t('study')} onpress={study} />
+	</div>
+{/if}
+
+{#if nothing}
+	<Dialog
+		title={t('nothing_to_study')}
+		text={nothing}
+		confirmLabel={t('ok')}
+		onconfirm={() => (nothing = '')}
+	/>
 {/if}
 
 {#if renaming}
@@ -210,6 +243,7 @@
 	}
 
 	.notes {
+		flex: 1;
 		border-top: 1px solid var(--row-border);
 	}
 
@@ -239,6 +273,18 @@
 		margin: 0;
 		padding: 24px 16px;
 		color: var(--muted);
+	}
+
+	/* Stays in reach however long the list is. */
+	.study {
+		position: sticky;
+		bottom: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 12px 16px 24px;
+		border-top: 1px solid var(--row-border);
+		background: var(--page);
 	}
 
 	.elsewhere {

@@ -122,5 +122,22 @@
 	"edit_card": "Kartı düzenle",
 	"delete_card": "Kartı sil",
 	"delete_card_title": "Bu kart silinsin mi?",
-	"delete_card_text": "İki yön de silinir."
+	"delete_card_text": "İki yön de silinir.",
+	"study": "Çalış",
+	"show_answer": "Cevabı göster",
+	"again": "Tekrar",
+	"hard": "Zor",
+	"good": "İyi",
+	"easy": "Kolay",
+	"done_today": "Bugünlük bitti",
+	"done_today_text": "{name} için bugünkü kartları bitirdin. Yenileri {time} sonrasında hazır olacak.",
+	"nothing_to_study": "Çalışılacak kart yok",
+	"ok": "Tamam",
+	"interval.minutes": "{n} dk",
+	"interval.day": "{n} gün",
+	"interval.days": "{n} gün",
+	"interval.month": "{n} ay",
+	"interval.months": "{n} ay",
+	"interval.year": "{n} yıl",
+	"interval.years": "{n} yıl"
 }

@@ -7,9 +7,12 @@ export interface Deck {
 	name: string;
 }
 
-export interface Node extends Deck {
-	children: Node[];
+/** A deck in the list of them, with what it has to study today. */
+export interface ListedDeck extends Deck {
+	counts: { new: number; learn: number; due: number };
 }
+
+export type Node<T extends Deck = Deck> = T & { children: Node<T>[] };
 
 /** A language as `GET /api/languages` lists it. */
 export interface Language {
@@ -21,9 +24,11 @@ export interface Language {
  * The top decks, each with the decks inside it, in the order given. A deck
  * whose parent is not in the list is left out, with everything inside it.
  */
-export function tree(decks: Deck[]): Node[] {
-	const nodes = new Map<string, Node>(decks.map((deck) => [deck.id, { ...deck, children: [] }]));
-	const top: Node[] = [];
+export function tree<T extends Deck>(decks: T[]): Node<T>[] {
+	const nodes = new Map<string, Node<T>>(
+		decks.map((deck) => [deck.id, { ...deck, children: [] }])
+	);
+	const top: Node<T>[] = [];
 	for (const node of nodes.values()) {
 		if (node.parent_id === null) top.push(node);
 		else nodes.get(node.parent_id)?.children.push(node);
@@ -35,7 +40,11 @@ export function tree(decks: Deck[]): Node[] {
  * The decks as rows, each followed by those inside it. Only the decks in `open`
  * show theirs; without `open`, all of them do.
  */
-export function rows(nodes: Node[], open?: string[], level = 0): { deck: Node; level: number }[] {
+export function rows<T extends Deck>(
+	nodes: Node<T>[],
+	open?: string[],
+	level = 0
+): { deck: Node<T>; level: number }[] {
 	return nodes.flatMap((deck) => [
 		{ deck, level },
 		...(!open || open.includes(deck.id) ? rows(deck.children, open, level + 1) : [])

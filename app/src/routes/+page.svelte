@@ -7,7 +7,7 @@
 	import DeckRow from '#lib/components/DeckRow.svelte';
 	import Failed from '#lib/components/Failed.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import { rows, tree, type Deck } from '#lib/decks.ts';
+	import { rows, tree, type ListedDeck } from '#lib/decks.ts';
 	import { t } from '#lib/i18n/index.ts';
 
 	/** Which decks show those inside them: only how the list looks on this device. */
@@ -22,13 +22,13 @@
 		}
 	}
 
-	let decks = $state<Deck[]>();
+	let decks = $state<ListedDeck[]>();
 	let failed = $state(false);
 	let open = $state(storedOpen());
 
 	onMount(async () => {
 		try {
-			decks = await api<Deck[]>('GET', '/api/decks');
+			decks = await api<ListedDeck[]>('GET', '/api/decks');
 		} catch {
 			failed = true;
 		}
@@ -63,13 +63,12 @@
 {:else if decks}
 	<div class="list">
 		{#each rows(tree(decks), open) as { deck, level } (deck.id)}
-			<!-- Nothing is due until there is studying. -->
 			<DeckRow
 				name={deck.name}
 				{level}
 				hasChildren={deck.children.length > 0}
 				expanded={open.includes(deck.id)}
-				counts={{ new: 0, learn: 0, due: 0 }}
+				counts={deck.counts}
 				ontoggle={() => toggle(deck.id)}
 				onopen={() => goto(`/decks/${deck.id}`)}
 				onadd={() => goto(`/decks/${deck.id}/add`)}

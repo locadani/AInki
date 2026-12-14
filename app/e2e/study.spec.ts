@@ -1,0 +1,189 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { alert, button, create, field, heading, join, row, sql } from './helpers';
+
+const FAILED = 'Something went wrong. Try again.';
+const EXPLANATION = 'Ev büyük.\nLa casa è grande.';
+const DONE = "You have finished today's cards for Turkish. More are ready after 04:00.";
+
+/** A rating button: its name, then when the card would come back. */
+const rating = (page: Page, name: string) =>
+	page.getByRole('button', { name: new RegExp(`^${name}\\s*\\d`) });
+
+const shown = (page: Page, text: string) => page.getByText(text, { exact: true });
+
+const nothing = (page: Page) => page.getByRole('dialog', { name: 'Nothing to study' });
+
+const reviewCount = (username: string) =>
+	Number(
+		sql(
+			`select count(*) from reviews r join cards c on c.id = r.card_id
+			 join notes n on n.id = c.note_id join decks d on d.id = n.deck_id
+			 join users u on u.id = d.user_id where u.username = '${username}'`
+		)
+	);
+
+/** A new account with the deck "Turkish" and one note in it, on the decks screen. */
+async function withNote(page: Page): Promise<string> {
+	const username = await join(page);
+	await create(page, 'Turkish');
+	await button(page, 'Add a card to Turkish with AI').click();
+	await button(page, 'Write it yourself').click();
+	await field(page, 'Word').fill('ev');
+	await field(page, 'Translation').fill('casa');
+	await field(page, 'Explanation').fill(EXPLANATION);
+	await button(page, 'Save 2 cards').click();
+	await button(page, 'Back to decks').click();
+	return username;
+}
+
+/** The same, on the first card of the deck with its answer shown. */
+async function answering(page: Page): Promise<string> {
+	const username = await withNote(page);
+	await row(page, 'Turkish').click();
+	await button(page, 'Study').click();
+	await button(page, 'Show answer').click();
+	return username;
+}
+
+test('the cards of a deck are studied until it is done for today', async ({ page }) => {
+	await withNote(page);
+	await expect(row(page, 'Turkish')).toHaveText(/Turkish\s*2\s*new\s*0\s*learn\s*0\s*due/);
+	await row(page, 'Turkish').click();
+	await button(page, 'Study').click();
+
+	// Word to Translation first: only the word until the answer is asked for.
+	await expect(heading(page, 'Turkish')).toBeVisible();
+	await expect(shown(page, 'ev')).toBeVisible();
+	await expect(shown(page, 'casa')).toHaveCount(0);
+	await expect(page.getByText('La casa è grande.')).toHaveCount(0);
+	await expect(rating(page, 'Again')).toHaveCount(0);
+
+	await button(page, 'Show answer').click();
+	await expect(shown(page, 'ev')).toBeVisible();
+	await expect(shown(page, 'casa')).toBeVisible();
+	await expect(page.getByText('La casa è grande.')).toBeVisible();
+	await expect(button(page, 'Show answer')).toHaveCount(0);
+	await expect(rating(page, 'Again')).toHaveText(/^Again\s*1 min$/);
+	await expect(rating(page, 'Hard')).toHaveText(/^Hard\s*6 min$/);
+	await expect(rating(page, 'Good')).toHaveText(/^Good\s*10 min$/);
+	await expect(rating(page, 'Easy')).toHaveText(/^Easy\s*\d+ days$/);
+	await rating(page, 'Easy').click();
+
+	// The reverse card, its answer hidden again.
+	await expect(shown(page, 'casa')).toBeVisible();
+	await expect(shown(page, 'ev')).toHaveCount(0);
+	await button(page, 'Show answer').click();
+	await expect(shown(page, 'ev')).toBeVisible();
+	await rating(page, 'Easy').click();
+
+	await expect(page.getByRole('status')).toContainText('Done for today');
+	await expect(page.getByRole('status')).toContainText(DONE);
+	await expect(button(page, 'Show answer')).toHaveCount(0);
+
+	await button(page, 'Back to the deck').click();
+	await button(page, 'Study').click();
+	await expect(nothing(page)).toContainText(DONE);
+	await nothing(page).getByRole('button', { name: 'OK' }).click();
+	await expect(nothing(page)).toHaveCount(0);
+
+	// The study screen is left behind: "Back" goes on to the decks.
+	await page.goBack();
+	await expect(heading(page, 'Decks')).toBeVisible();
+	await expect(row(page, 'Turkish')).toHaveText(/Turkish\s*0\s*new\s*0\s*learn\s*0\s*due/);
+});
+
+test('a card rated Again comes back and can be rated again', async ({ page }) => {
+	const username = await answering(page);
+	await rating(page, 'Again').click();
+	await button(page, 'Show answer').click();
+	await rating(page, 'Easy').click();
+
+	// Due in a minute, and nothing else is left.
+	await expect(shown(page, 'ev')).toBeVisible();
+	await button(page, 'Show answer').click();
+	await rating(page, 'Easy').click();
+	await expect(page.getByRole('status')).toContainText('Done for today');
+	expect(reviewCount(username)).toBe(3);
+});
+
+test('a rating tapped twice gives one review', async ({ page }) => {
+	const username = await answering(page);
+	let sent = 0;
+	await page.route('**/api/cards/*/review', async (route) => {
+		sent += 1;
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		await route.continue();
+	});
+	await rating(page, 'Easy').dblclick();
+	await expect(button(page, 'Show answer')).toBeVisible();
+	expect(sent).toBe(1);
+	expect(reviewCount(username)).toBe(1);
+});
+
+test('a rating that cannot be sent keeps the card', async ({ page }) => {
+	const username = await answering(page);
+	await page.route('**/api/cards/*/review', (route) => route.abort());
+	await rating(page, 'Good').click();
+	await expect(alert(page)).toHaveText(FAILED);
+	await expect(shown(page, 'ev')).toBeVisible();
+	await expect(shown(page, 'casa')).toBeVisible();
+	// The message is just above the buttons.
+	const message = (await alert(page).boundingBox())!;
+	const buttons = (await rating(page, 'Good').boundingBox())!;
+	expect(message.y + message.height).toBeLessThanOrEqual(buttons.y);
+
+	await page.unroute('**/api/cards/*/review');
+	await rating(page, 'Good').click();
+	await expect(button(page, 'Show answer')).toBeVisible();
+	await expect(alert(page)).toHaveCount(0);
+	expect(reviewCount(username)).toBe(1);
+});
+
+test('a rating stored without the next card arriving is not stored twice', async ({ page }) => {
+	const username = await answering(page);
+	await page.route('**/api/decks/*/study', (route) => route.abort());
+	await rating(page, 'Easy').click();
+	await expect(alert(page)).toHaveText(FAILED);
+	await expect(shown(page, 'ev')).toBeVisible();
+
+	await page.unroute('**/api/decks/*/study');
+	await rating(page, 'Easy').click();
+	await expect(button(page, 'Show answer')).toBeVisible();
+	await expect(shown(page, 'casa')).toBeVisible();
+	await expect(alert(page)).toHaveCount(0);
+	expect(reviewCount(username)).toBe(1);
+});
+
+test('a card rated elsewhere meanwhile just gives way to the next', async ({ page, context }) => {
+	const username = await answering(page);
+	const other = await context.newPage();
+	await other.goto(page.url());
+	await button(other, 'Show answer').click();
+	await rating(other, 'Easy').click();
+	await expect(shown(other, 'casa')).toBeVisible();
+
+	await rating(page, 'Again').click();
+	await expect(button(page, 'Show answer')).toBeVisible();
+	await expect(shown(page, 'casa')).toBeVisible();
+	await expect(alert(page)).toHaveCount(0);
+	expect(reviewCount(username)).toBe(1);
+});
+
+test('"Study" that gets no answer says so and stays on the deck', async ({ page }) => {
+	await withNote(page);
+	await row(page, 'Turkish').click();
+	await page.route('**/api/decks/*/study', (route) => route.abort());
+	await button(page, 'Study').click();
+	await expect(alert(page)).toHaveText(FAILED);
+	await expect(field(page, 'Search cards')).toBeVisible();
+
+	await page.unroute('**/api/decks/*/study');
+	await button(page, 'Study').click();
+	await expect(button(page, 'Show answer')).toBeVisible();
+	// Opened from the deck, the arrow goes back to it, so it is there once.
+	await button(page, 'Back to the deck').click();
+	await expect(field(page, 'Search cards')).toBeVisible();
+	await page.goBack();
+	await expect(heading(page, 'Decks')).toBeVisible();
+});

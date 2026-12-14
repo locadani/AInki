@@ -99,7 +99,6 @@ test('the deck menu has only what works, and closes on a tap elsewhere', async (
 	await expect(button(page, 'Export deck')).toHaveCount(0);
 	await page.mouse.click(100, 600);
 	await expect(button(page, 'Deck settings')).toHaveCount(0);
-	await expect(button(page, 'Study')).toHaveCount(0);
 });
 
 test('a new deck needs a name and two languages of the list', async ({ page }) => {

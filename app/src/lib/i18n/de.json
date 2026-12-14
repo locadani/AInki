@@ -122,5 +122,22 @@
 	"edit_card": "Karte bearbeiten",
 	"delete_card": "Karte löschen",
 	"delete_card_title": "Diese Karte löschen?",
-	"delete_card_text": "Beide Richtungen werden gelöscht."
+	"delete_card_text": "Beide Richtungen werden gelöscht.",
+	"study": "Lernen",
+	"show_answer": "Antwort zeigen",
+	"again": "Nochmal",
+	"hard": "Schwer",
+	"good": "Gut",
+	"easy": "Einfach",
+	"done_today": "Für heute fertig",
+	"done_today_text": "Du hast die heutigen Karten für {name} geschafft. Ab {time} Uhr gibt es neue.",
+	"nothing_to_study": "Nichts zu lernen",
+	"ok": "OK",
+	"interval.minutes": "{n} Min.",
+	"interval.day": "{n} Tag",
+	"interval.days": "{n} Tage",
+	"interval.month": "{n} Monat",
+	"interval.months": "{n} Monate",
+	"interval.year": "{n} Jahr",
+	"interval.years": "{n} Jahre"
 }

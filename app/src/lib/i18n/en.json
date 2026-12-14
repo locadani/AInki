@@ -122,5 +122,22 @@
 	"edit_card": "Edit card",
 	"delete_card": "Delete card",
 	"delete_card_title": "Delete this card?",
-	"delete_card_text": "Both directions are deleted."
+	"delete_card_text": "Both directions are deleted.",
+	"study": "Study",
+	"show_answer": "Show answer",
+	"again": "Again",
+	"hard": "Hard",
+	"good": "Good",
+	"easy": "Easy",
+	"done_today": "Done for today",
+	"done_today_text": "You have finished today's cards for {name}. More are ready after {time}.",
+	"nothing_to_study": "Nothing to study",
+	"ok": "OK",
+	"interval.minutes": "{n} min",
+	"interval.day": "{n} day",
+	"interval.days": "{n} days",
+	"interval.month": "{n} month",
+	"interval.months": "{n} months",
+	"interval.year": "{n} year",
+	"interval.years": "{n} years"
 }

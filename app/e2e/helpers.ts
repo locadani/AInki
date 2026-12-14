@@ -47,7 +47,7 @@ export async function join(page: Page): Promise<string> {
 
 /** The row of a deck in the list: its name, then its counts. */
 export const row = (page: Page, name: string) =>
-	page.getByRole('button', { name: new RegExp(`^${name} 0`) });
+	page.getByRole('button', { name: new RegExp(`^${name} \\d`) });
 
 // Without decks, "New deck" is both in the header and in the middle.
 export const newDeck = (page: Page) => button(page, 'New deck').first().click();

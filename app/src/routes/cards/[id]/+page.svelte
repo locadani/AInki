@@ -1,7 +1,6 @@
 <!-- One note: changing what its two cards say, and deleting them. -->
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { ApiError, api } from '#lib/api.ts';
 	import type { Fields } from '#lib/cards.ts';
@@ -13,6 +12,7 @@
 	import SaveButton from '#lib/components/SaveButton.svelte';
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import { errorText, t } from '#lib/i18n/index.ts';
+	import { leaving } from '#lib/leave.ts';
 	import { once } from '#lib/once.ts';
 
 	const url = `/api/notes/${encodeURIComponent(page.params.id as string)}`;
@@ -42,28 +42,8 @@
 
 	const code = (caught: unknown) => (caught instanceof ApiError ? caught.code : 'failed');
 
-	/** The screen that comes just before this one in the history, if known. */
-	let previous: string | undefined;
-	afterNavigate((navigation) => {
-		// After going back to this screen, `from` is ahead in the history, not behind.
-		const ahead = navigation.type === 'popstate' && (navigation.delta ?? 0) < 0;
-		previous = ahead ? undefined : navigation.from?.url.pathname;
-	});
-
-	let left = false;
-	onDestroy(() => (left = true));
-
-	/**
-	 * To the deck: back to it if this screen was opened from there, so that it is
-	 * in the history once. Only once, and not if this screen was already left.
-	 */
-	async function leave(replaceState = false) {
-		if (left) return;
-		left = true;
-		const deck = `/decks/${deckId}`;
-		if (previous === deck) history.back();
-		else await goto(deck, { replaceState });
-	}
+	const leaveTo = leaving();
+	const leave = (replaceState = false) => leaveTo(`/decks/${deckId}`, replaceState);
 
 	const save = once(async () => {
 		if (!fields) return;

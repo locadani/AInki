@@ -144,7 +144,6 @@ test('a deck without cards shows only the search', async ({ page }) => {
 	await row(page, 'Turkish').click();
 	await expect(field(page, 'Search cards')).toBeVisible();
 	await expect(page.getByText('No cards match your search.')).toHaveCount(0);
-	await expect(button(page, 'Study')).toHaveCount(0);
 });
 
 test('"Save" tapped twice gives one note', async ({ page }) => {

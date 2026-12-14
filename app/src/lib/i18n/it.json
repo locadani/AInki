@@ -122,5 +122,22 @@
 	"edit_card": "Modifica carta",
 	"delete_card": "Elimina carta",
 	"delete_card_title": "Eliminare questa carta?",
-	"delete_card_text": "Vengono eliminate entrambe le direzioni."
+	"delete_card_text": "Vengono eliminate entrambe le direzioni.",
+	"study": "Studia",
+	"show_answer": "Mostra risposta",
+	"again": "Ripeti",
+	"hard": "Difficile",
+	"good": "Buono",
+	"easy": "Facile",
+	"done_today": "Per oggi hai finito",
+	"done_today_text": "Hai finito le carte di oggi per {name}. Altre saranno pronte dopo le {time}.",
+	"nothing_to_study": "Niente da studiare",
+	"ok": "OK",
+	"interval.minutes": "{n} min",
+	"interval.day": "{n} giorno",
+	"interval.days": "{n} giorni",
+	"interval.month": "{n} mese",
+	"interval.months": "{n} mesi",
+	"interval.year": "{n} anno",
+	"interval.years": "{n} anni"
 }
