@@ -4,6 +4,8 @@
 		'chevron-down': '<path d="m6 9 6 6 6-6"/>',
 		'chevron-left': '<path d="m15 18-6-6 6-6"/>',
 		'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+		'circle-user':
+			'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>',
 		ellipsis:
 			'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
 		info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',

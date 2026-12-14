@@ -13,6 +13,11 @@ export function setLanguage(code: string): void {
 	if (typeof document !== 'undefined') document.documentElement.lang = language.code;
 }
 
+/** The language before logging in: the browser's. */
+export function useBrowserLanguage(): void {
+	setLanguage(browserLanguage());
+}
+
 /** The text of `key`, with each `{name}` replaced by `params.name`. */
 export function t(key: string, params: Record<string, string | number> = {}): string {
 	const text = texts[language.code][key] ?? key;
@@ -31,4 +36,4 @@ function browserLanguage(): string {
 	return codes.find((code) => Object.hasOwn(texts, code)) ?? 'en';
 }
 
-setLanguage(browserLanguage());
+useBrowserLanguage();

@@ -16,6 +16,8 @@ build/
 bin/
 !**/src/main/**/bin/
 !**/src/test/**/bin/
+# Rust's extra programs
+!src/bin/
 
 ### IntelliJ IDEA ###
 .idea
@@ -48,3 +50,5 @@ out/
 app/node_modules
 app/build
 app/.svelte-kit
+app/test-results
+app/playwright-report

@@ -2,7 +2,7 @@
 
 A self-hosted, multi-user spaced repetition app written in Rust. You can add cards from anywhere with an internet connection, not only from a desktop.
 
-> **Status:** being rewritten for its first release. So far there are accounts in the JSON API and the parts the web app's screens will be made of, but no screens yet.
+> **Status:** being rewritten for its first release. So far you can accept an invitation, log in and look after your account; decks and cards are not there yet.
 
 ## Why I'm building this
 
@@ -68,3 +68,5 @@ On startup, the app applies the migrations and listens on <http://localhost:3500
 | `APP_DIR` | `app/build` | Built web app |
 
 `cargo test` needs the database running too. The web app's tests are `npm --prefix app test`.
+
+The browser tests are `npm --prefix app run e2e`, after `cd app && npx playwright install chromium` once. They build the app and run the server on port 3501, on a database of their own (`anki_e2e`), made anew each time.

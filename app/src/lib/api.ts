@@ -11,6 +11,13 @@ export class ApiError extends Error {
 	}
 }
 
+let loggedOut = () => {};
+
+/** Who to tell when the server says there is no session, whatever the call was. */
+export function onLoggedOut(handler: () => void): void {
+	loggedOut = handler;
+}
+
 /**
  * Calls the server. Every answer of the API is JSON, so anything else, like no
  * answer at all, is the code `failed`.
@@ -35,5 +42,6 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 	if (response.ok) return answer as T;
 
 	const { error, ...extra } = answer ?? {};
+	if (error === 'not_logged_in') loggedOut();
 	throw new ApiError(typeof error === 'string' ? error : 'failed', extra);
 }
