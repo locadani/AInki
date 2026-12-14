@@ -117,13 +117,17 @@ pub async fn search(
 ) -> Result<Vec<NoteRow>> {
     // Only the user's decks, so only the user's notes.
     let decks = decks::subtree(pool, user_id, deck_id).await?;
-    // `strpos`, unlike `like`, gives no character a meaning of its own.
+    // `strpos`, unlike `like`, gives no character a meaning of its own. Turkish
+    // I, ı, İ and i all count as i: `lower` alone keeps ı and i apart, and a
+    // phone may capitalise the first letter of what is typed.
     let notes = sqlx::query_as(
         "select id, fields->>'Word' as word, fields->>'Translation' as translation
          from notes
          where deck_id = any($1) and deleted_at is null
-             and (strpos(lower(fields->>'Word'), lower($2)) > 0
-                 or strpos(lower(fields->>'Translation'), lower($2)) > 0)
+             and (strpos(lower(translate(fields->>'Word', 'İı', 'ii')),
+                      lower(translate($2, 'İı', 'ii'))) > 0
+                 or strpos(lower(translate(fields->>'Translation', 'İı', 'ii')),
+                      lower(translate($2, 'İı', 'ii'))) > 0)
          order by created_at, id",
     )
     .bind(decks)

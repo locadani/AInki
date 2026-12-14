@@ -244,6 +244,34 @@ async fn search_takes_every_character_literally(pool: PgPool) {
     assert_eq!(found(&mut a, turkish, "word").await, Vec::<String>::new());
 }
 
+/// Text as it is written in a query string.
+fn encoded(text: &str) -> String {
+    text.bytes().map(|byte| format!("%{byte:02X}")).collect()
+}
+
+#[sqlx::test]
+async fn search_knows_no_difference_between_i_with_and_without_a_dot(pool: PgPool) {
+    let (mut a, _) = user(&pool, "anna").await;
+    let turkish = deck(&mut a, "Turkish", None).await;
+    made(&mut a, turkish, "Işık", "luce").await;
+    made(&mut a, turkish, "ŞİŞE", "bottiglia").await;
+    made(&mut a, turkish, "kapı", "İngresso").await;
+
+    for query in ["ışık", "işik", "Işık", "IŞIK", "İŞİK"] {
+        let words = found(&mut a, turkish, &encoded(query)).await;
+        assert_eq!(words, ["Işık"], "{query}");
+    }
+    for query in ["şişe", "Şişe", "şışe", "ŞIŞE"] {
+        let words = found(&mut a, turkish, &encoded(query)).await;
+        assert_eq!(words, ["ŞİŞE"], "{query}");
+    }
+    // The translation as well, stored and typed.
+    for query in ["ingresso", "ıngresso", "KAPİ"] {
+        let words = found(&mut a, turkish, &encoded(query)).await;
+        assert_eq!(words, ["kapı"], "{query}");
+    }
+}
+
 #[sqlx::test]
 async fn deleting_a_note_deletes_both_cards(pool: PgPool) {
     let (mut a, _) = user(&pool, "anna").await;
