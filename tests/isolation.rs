@@ -7,13 +7,29 @@ use axum::http::{Method, StatusCode};
 use common::{Client, PASSWORD, logged_in, user};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use uuid::Uuid;
 
 /// Calls that name something of user A's. Every route with an id in it adds a
 /// row here; user B makes the call and must get "not found".
-fn calls_naming_another_users_things(_a: Uuid) -> Vec<(Method, String, Option<Value>)> {
-    // No route has an id in it yet.
-    Vec::new()
+fn calls_naming_another_users_things(deck: &str) -> Vec<(Method, String, Option<Value>)> {
+    let path = format!("/api/decks/{deck}");
+    let settings = format!("{path}/settings");
+    let new_settings = json!({
+        "new_per_day": 1, "reviews_per_day": 1, "retention_percent": 70, "learning_steps": [1],
+        "relearning_step": 1, "max_interval_years": 1, "level": "A1", "focus": "bea",
+        "detail": "short", "ai_note": "bea",
+    });
+    vec![
+        (Method::GET, path.clone(), None),
+        (Method::PATCH, path.clone(), Some(json!({"name": "Mine"}))),
+        (Method::DELETE, path, None),
+        (Method::GET, settings.clone(), None),
+        (Method::PUT, settings, Some(new_settings)),
+        (
+            Method::POST,
+            "/api/decks".to_string(),
+            Some(json!({"name": "Inside", "parent_id": deck})),
+        ),
+    ]
 }
 
 async fn call(
@@ -35,17 +51,39 @@ async fn call(
 
 #[sqlx::test]
 async fn another_users_things_are_not_found(pool: PgPool) {
-    let (_, a_id) = user(&pool, "anna").await;
+    let (mut a, _) = user(&pool, "anna").await;
     let (mut b, b_id) = user(&pool, "bea").await;
+
+    let body = json!({"name": "Turkish", "learning": "tr", "starting": "it"});
+    let (status, made) = a.post("/api/decks", body).await;
+    assert_eq!(status, 200, "{made}");
+    let deck = made["id"].as_str().unwrap();
+    let read = [
+        format!("/api/decks/{deck}"),
+        format!("/api/decks/{deck}/settings"),
+    ];
+    let before = [
+        a.get("/api/decks").await,
+        a.get(&read[0]).await,
+        a.get(&read[1]).await,
+    ];
 
     // B really is logged in, as B: a "not found" below means something.
     assert_eq!(b.get("/api/me").await.1["id"], json!(b_id));
 
-    for (method, path, body) in calls_naming_another_users_things(a_id) {
+    for (method, path, body) in calls_naming_another_users_things(deck) {
         let answer = call(&mut b, &method, &path, body).await;
         let not_found = (StatusCode::NOT_FOUND, json!({"error": "not_found"}));
         assert_eq!(answer, not_found, "{method} {path}");
     }
+
+    let after = [
+        a.get("/api/decks").await,
+        a.get(&read[0]).await,
+        a.get(&read[1]).await,
+    ];
+    assert_eq!(after, before);
+    assert_eq!(b.get("/api/decks").await, (StatusCode::OK, json!([])));
 }
 
 #[sqlx::test]

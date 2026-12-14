@@ -1,5 +1,6 @@
 mod account;
 mod auth;
+mod decks;
 pub mod error;
 pub mod extract;
 pub mod session;
@@ -16,6 +17,7 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/health", get(health))
         .merge(auth::router())
         .merge(account::router())
+        .merge(decks::router())
         .fallback(not_found)
         // Applies to the routes above it, so it stays last.
         .method_not_allowed_fallback(method_not_allowed)
