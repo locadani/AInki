@@ -7,7 +7,9 @@ pub mod languages;
 pub mod links;
 pub mod notes;
 pub mod password;
+pub mod scheduler;
 pub mod sessions;
+pub mod time;
 mod token;
 pub mod users;
 
