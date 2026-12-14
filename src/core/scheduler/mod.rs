@@ -126,6 +126,8 @@ fn memory_after(
     let memory = card
         .stability
         .zip(card.difficulty)
+        // FSRS refuses a memory that is not a number: the card has none then.
+        .filter(|(stability, difficulty)| stability.is_finite() && difficulty.is_finite())
         .map(|(stability, difficulty)| MemoryState {
             stability,
             difficulty,
@@ -392,6 +394,21 @@ mod tests {
                 if rated.state == State::Review {
                     assert!(days(&rated) <= 3, "{:?} {rating:?}", card.state);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_memory_that_is_not_a_number_counts_as_none() {
+        for (stability, difficulty) in [(f32::NAN, 5.0), (10.0, f32::INFINITY)] {
+            let broken = card(State::Review, stability, difficulty, 1);
+            let without = Schedule {
+                stability: None,
+                difficulty: None,
+                ..broken.clone()
+            };
+            for rating in RATINGS {
+                assert_eq!(rate(&broken, rating), rate(&without, rating));
             }
         }
     }

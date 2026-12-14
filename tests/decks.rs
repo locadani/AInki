@@ -129,9 +129,10 @@ async fn a_new_deck_is_listed_by_name_with_the_name_trimmed(pool: PgPool) {
 
     assert_eq!(names(&mut a).await, ["arabic", "TurKish", "Verbs"]);
     let (_, list) = a.get("/api/decks").await;
+    let nothing = json!({"new": 0, "learn": 0, "due": 0});
     assert_eq!(
         list[1],
-        json!({"id": turkish, "parent_id": null, "name": "TurKish"})
+        json!({"id": turkish, "parent_id": null, "name": "TurKish", "counts": nothing})
     );
     let expected = json!({"id": verbs, "parent_id": turkish, "name": "Verbs",
                           "learning": "tr", "starting": "it"});

@@ -9,6 +9,7 @@ pub mod notes;
 pub mod password;
 pub mod scheduler;
 pub mod sessions;
+pub mod study;
 pub mod time;
 mod token;
 pub mod users;

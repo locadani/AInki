@@ -13,6 +13,7 @@ use sqlx::PgPool;
 fn calls_naming_another_users_things(
     deck: &str,
     note: &str,
+    card: &str,
     own_deck: &str,
 ) -> Vec<(Method, String, Option<Value>)> {
     let path = format!("/api/decks/{deck}");
@@ -31,6 +32,12 @@ fn calls_naming_another_users_things(
     let mut taken_note = fields.clone();
     taken_note["id"] = json!(note);
     vec![
+        (Method::GET, format!("{path}/study"), None),
+        (
+            Method::POST,
+            format!("/api/cards/{card}/review"),
+            Some(json!({"rating": 3, "seen": null})),
+        ),
         (Method::GET, notes.clone(), None),
         (Method::GET, format!("{notes}?q=ev"), None),
         (Method::POST, notes, Some(new_note)),
@@ -93,6 +100,9 @@ async fn another_users_things_are_not_found(pool: PgPool) {
     let body = json!({"id": note, "word": "ev", "translation": "casa", "explanation": ""});
     let notes = format!("/api/decks/{deck}/notes");
     assert_eq!(a.post(&notes, body).await.0, 200);
+    let study = format!("/api/decks/{deck}/study");
+    let card = a.get(&study).await.1["card"]["card_id"].clone();
+    let card = card.as_str().unwrap();
     let body = json!({"name": "Hers", "learning": "tr", "starting": "it"});
     let (status, made) = b.post("/api/decks", body).await;
     assert_eq!(status, 200, "{made}");
@@ -102,6 +112,7 @@ async fn another_users_things_are_not_found(pool: PgPool) {
         "/api/decks".to_string(),
         format!("/api/decks/{deck}"),
         format!("/api/decks/{deck}/settings"),
+        study,
         notes,
         format!("/api/notes/{note}"),
     ];
@@ -115,7 +126,7 @@ async fn another_users_things_are_not_found(pool: PgPool) {
     // B really is logged in, as B: a "not found" below means something.
     assert_eq!(b.get("/api/me").await.1["id"], json!(b_id));
 
-    for (method, path, body) in calls_naming_another_users_things(deck, note, own_deck) {
+    for (method, path, body) in calls_naming_another_users_things(deck, note, card, own_deck) {
         let answer = call(&mut b, &method, &path, body).await;
         let not_found = (StatusCode::NOT_FOUND, json!({"error": "not_found"}));
         assert_eq!(answer, not_found, "{method} {path}");

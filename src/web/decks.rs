@@ -1,6 +1,7 @@
 //! Decks, their settings, and the languages a deck can use.
 
 use axum::{Router, extract::State, routing::get};
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -12,7 +13,7 @@ use super::{
 };
 use crate::{
     AppState,
-    core::{decks, languages},
+    core::{decks, languages, study},
 };
 
 pub(super) fn router() -> Router<AppState> {
@@ -30,11 +31,26 @@ async fn all_languages(
     Ok(axum::Json(languages::list(&state.pool).await?))
 }
 
+/// A deck in the list, with what it has to study today.
+#[derive(Serialize)]
+struct DeckRow {
+    #[serde(flatten)]
+    deck: decks::Deck,
+    counts: study::Counts,
+}
+
 async fn list(
     user: AuthUser,
     State(state): State<AppState>,
-) -> Result<axum::Json<Vec<decks::Deck>>, ApiError> {
-    Ok(axum::Json(decks::list(&state.pool, user.id).await?))
+) -> Result<axum::Json<Vec<DeckRow>>, ApiError> {
+    let decks = decks::list(&state.pool, user.id).await?;
+    let counts = study::counts(&state.pool, user.id, Utc::now()).await?;
+    let rows = decks.into_iter().map(|deck| DeckRow {
+        // A deck made just now has nothing in it yet.
+        counts: counts.get(&deck.id).copied().unwrap_or_default(),
+        deck,
+    });
+    Ok(axum::Json(rows.collect()))
 }
 
 async fn create(

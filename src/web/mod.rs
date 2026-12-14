@@ -5,6 +5,7 @@ pub mod error;
 pub mod extract;
 mod notes;
 pub mod session;
+mod study;
 
 use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::get};
 use serde_json::{Value, json};
@@ -20,6 +21,7 @@ pub(crate) fn router() -> Router<AppState> {
         .merge(account::router())
         .merge(decks::router())
         .merge(notes::router())
+        .merge(study::router())
         .fallback(not_found)
         // Applies to the routes above it, so it stays last.
         .method_not_allowed_fallback(method_not_allowed)
