@@ -48,16 +48,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center">
 <button onClick="{{ send }}" aria-label="Stop and make the cards" style="width:96px;height:96px;border-radius:999px;background:#ffc247;box-shadow:0 0 0 14px #ffc24740;display:flex;align-items:center;justify-content:center"><span style="width:28px;height:28px;border-radius:6px;background:#14213d"></span></button>
 <b role="status" style="margin-top:12px;font-size:18px">Listening… tap when done</b>
-<p style="margin:0;color:#56627a;font-size:16px;line-height:1.5">Say the word, or a whole sentence and which word you want. Any language you like.</p></div></sc-if>
+<p style="margin:0;color:#56627a;font-size:16px;line-height:1.5">{{ recordHint }}</p></div></sc-if>
 <sc-if value="{{ notRecording }}" hint-placeholder-val="{{ true }}">
 <div style="padding:12px 16px;display:flex;flex-direction:column;gap:14px">
-<p style="margin:0;font-size:22px;line-height:1.35;font-weight:700">Type or say a word, or a sentence and the word you want from it</p>
+<p style="margin:0;font-size:22px;line-height:1.35;font-weight:700">Add a word or a sentence</p>
+<p style="margin:0;color:#56627a;font-size:16px;line-height:1.5"><b style="color:#14213d">A word:</b> type it or tap the mic and say it.<br><b style="color:#14213d">A sentence:</b> first write the word you want from it, then type the sentence or tap the mic and say it.</p>
+<dc-import name="Field" label="Word you want (only for a sentence)" value="{{ target }}" placeholder="Write it as you heard it" on-change="{{ typeTarget }}" hint-size="100%,80px"></dc-import>
 <div style="display:flex;gap:10px;align-items:center">
 <div style="flex:1;min-width:0"><dc-import name="Field" label="Word or sentence" hide-label="{{ true }}" placeholder="Type a word or sentence" value="{{ text }}" on-change="{{ type }}" hint-size="100%,52px"></dc-import></div>
 <sc-if value="{{ hasText }}" hint-placeholder-val="{{ false }}"><button onClick="{{ send }}" style="height:64px;width:72px;border-radius:999px;background:#ffc247;color:#14213d;font-weight:700;font-size:16px">Make</button></sc-if>
 <sc-if value="{{ noText }}" hint-placeholder-val="{{ true }}"><button onClick="{{ listen }}" aria-label="Say a word or sentence" style="height:64px;width:64px;border-radius:999px;background:#ffc247;color:#14213d;display:flex;align-items:center;justify-content:center"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button></sc-if>
 </div>
-<dc-import name="Field" label="Word you want from the sentence (optional)" value="{{ target }}" placeholder="Only if you typed a sentence" on-change="{{ typeTarget }}" hint-size="100%,80px"></dc-import>
 </div>
 </sc-if>
 <div style="flex:1"></div>
@@ -462,6 +463,7 @@ manual: go('preview', { word: '', translation: '', explanation: '', editing: tru
 generated: source !== 'manual',
 sourceLine: source === 'typed' ? 'You typed: “' + s.typed + '”' : 'Heard: “Add kitap, from the sentence Masadaki kitabı gördün mü?”',
 understood: source === 'typed' ? (s.typedTarget ? 'Word: ' + s.typedTarget + ', with your sentence as the example' : 'Word: ' + s.typed) : 'Word: kitap, with your sentence as the example',
+recordHint: s.target ? 'Say the sentence with “' + s.target + '” in it.' : 'Say a word or a sentence. Any language you like.',
 target: s.target || '', typeTarget: (e) => this.setState({ target: e.target.value }), isPreview: screen === 'preview', isStudy: screen === 'study',
 saved: !!s.saved, newCount: s.added ? 9 : 7, text, hasText: text.length > 0, noText: text.length === 0,
 type: (e) => this.setState({ text: e.target.value }),
