@@ -11,7 +11,8 @@
 		maxlength,
 		autocomplete,
 		rows = 3,
-		list
+		list,
+		readonly = false
 	}: {
 		label: string;
 		value?: string;
@@ -25,6 +26,7 @@
 		rows?: number;
 		/** The id of a `datalist` with suggestions. */
 		list?: string;
+		readonly?: boolean;
 	} = $props();
 
 	// A number input would refuse or change what is typed, so it stays text.
@@ -46,6 +48,7 @@
 			{maxlength}
 			{placeholder}
 			{autocomplete}
+			{readonly}
 			oninput={typed}
 		></textarea>
 	{:else}
@@ -59,6 +62,7 @@
 			{placeholder}
 			{autocomplete}
 			{list}
+			{readonly}
 			oninput={typed}
 		/>
 	{/if}

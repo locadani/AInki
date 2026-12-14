@@ -7,10 +7,13 @@
 	let {
 		fields = $bindable(),
 		editing,
+		readonly = false,
 		rows = 7
 	}: {
 		fields: Fields;
 		editing: boolean;
+		/** The boxes show the text but take no typing. */
+		readonly?: boolean;
 		/** How tall the box of the explanation is. */
 		rows?: number;
 	} = $props();
@@ -20,11 +23,18 @@
 </script>
 
 {#if editing}
-	<Field label={t('word')} maxlength={MAX} autocomplete="off" bind:value={fields.word} />
+	<Field
+		label={t('word')}
+		maxlength={MAX}
+		autocomplete="off"
+		{readonly}
+		bind:value={fields.word}
+	/>
 	<Field
 		label={t('translation')}
 		maxlength={MAX}
 		autocomplete="off"
+		{readonly}
 		bind:value={fields.translation}
 	/>
 	<Field
@@ -32,6 +42,7 @@
 		type="textarea"
 		{rows}
 		maxlength={MAX}
+		{readonly}
 		bind:value={fields.explanation}
 	/>
 {:else}

@@ -108,7 +108,8 @@ pub async fn create(
 }
 
 /// The notes of the deck and of every deck inside it whose word or translation
-/// holds `query`, oldest first. An empty query finds them all.
+/// holds `query`, without the spaces around it, oldest first. An empty query
+/// finds them all.
 pub async fn search(
     pool: &PgPool,
     user_id: Uuid,
@@ -131,7 +132,7 @@ pub async fn search(
          order by created_at, id",
     )
     .bind(decks)
-    .bind(query)
+    .bind(query.trim())
     .fetch_all(pool)
     .await?;
     Ok(notes)

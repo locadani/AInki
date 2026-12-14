@@ -1,7 +1,7 @@
 <!-- One note: changing what its two cards say, and deleting them. -->
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { onDestroy, onMount } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, api } from '#lib/api.ts';
 	import type { Fields } from '#lib/cards.ts';
@@ -22,6 +22,8 @@
 	let fields = $state<Fields>();
 	let failed = $state(false);
 	let failure = $state('');
+	/** While a save is on its way: what is typed then would not be sent. */
+	let saving = $state(false);
 	/** The "Delete" popup, while it is open. */
 	let deleting = $state<{ failure: string } | null>(null);
 
@@ -40,16 +42,39 @@
 
 	const code = (caught: unknown) => (caught instanceof ApiError ? caught.code : 'failed');
 
-	/** To the deck, in place of this screen: "Back" must not return to it. */
-	const leave = () => goto(`/decks/${deckId}`, { replaceState: true });
+	/** The screen that comes just before this one in the history, if known. */
+	let previous: string | undefined;
+	afterNavigate((navigation) => {
+		// After going back to this screen, `from` is ahead in the history, not behind.
+		const ahead = navigation.type === 'popstate' && (navigation.delta ?? 0) < 0;
+		previous = ahead ? undefined : navigation.from?.url.pathname;
+	});
+
+	let left = false;
+	onDestroy(() => (left = true));
+
+	/**
+	 * To the deck: back to it if this screen was opened from there, so that it is
+	 * in the history once. Only once, and not if this screen was already left.
+	 */
+	async function leave(replaceState = false) {
+		if (left) return;
+		left = true;
+		const deck = `/decks/${deckId}`;
+		if (previous === deck) history.back();
+		else await goto(deck, { replaceState });
+	}
 
 	const save = once(async () => {
 		if (!fields) return;
 		failure = '';
+		saving = true;
 		try {
 			await api('PUT', url, fields);
-			await leave();
+			// In place of this screen: "Back" must not return to it.
+			await leave(true);
 		} catch (caught) {
+			saving = false;
 			failure = code(caught);
 		}
 	});
@@ -60,7 +85,7 @@
 		form.failure = '';
 		try {
 			await api('DELETE', url);
-			await leave();
+			await leave(true);
 		} catch (caught) {
 			form.failure = code(caught);
 		}
@@ -70,13 +95,9 @@
 {#if failed}
 	<Failed />
 {:else if fields}
-	<ScreenHeader
-		title={t('edit_card')}
-		backLabel={t('back_to_deck')}
-		onback={() => goto(`/decks/${deckId}`)}
-	/>
+	<ScreenHeader title={t('edit_card')} backLabel={t('back_to_deck')} onback={() => leave()} />
 	<div class="fields">
-		<CardFields bind:fields editing rows={8} />
+		<CardFields bind:fields editing readonly={saving} rows={8} />
 	</div>
 	<div class="rest"></div>
 	{#if failure}

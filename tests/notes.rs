@@ -218,6 +218,12 @@ async fn search_looks_in_the_deck_and_those_inside_it(pool: PgPool) {
     assert_eq!(found(&mut a, turkish, "andar").await, ["gitmek"]);
     assert_eq!(found(&mut a, turkish, "CA").await, ["Ev", "at"]);
     assert_eq!(found(&mut a, verbs, "casa").await, Vec::<String>::new());
+    // A phone's keyboard leaves a space behind a suggested word.
+    assert_eq!(found(&mut a, turkish, &encoded("ev ")).await, ["Ev"]);
+    assert_eq!(
+        found(&mut a, turkish, &encoded(" \n andar\t")).await,
+        ["gitmek"]
+    );
 
     // Without `q` everything is listed, as id, word and translation.
     let (status, body) = a.get(&format!("/api/decks/{turkish}/notes")).await;

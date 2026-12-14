@@ -133,9 +133,9 @@ test('a card is written by hand, found, changed and deleted', async ({ page }) =
 	await expect(card(page, 'masa', 'tavolo')).toBeVisible();
 	await expect(card(page, 'kitap', 'il libro')).toHaveCount(0);
 
-	// "Back" does not return to the card that is gone.
+	// The deck is there once: the first "Back" leaves it.
 	await page.goBack();
-	await expect(heading(page, 'Turkish')).toBeVisible();
+	await expect(heading(page, 'Decks')).toBeVisible();
 });
 
 test('a deck without cards shows only the search', async ({ page }) => {
@@ -214,4 +214,103 @@ test('a card that cannot be loaded says that something went wrong', async ({ pag
 	await join(page);
 	await page.goto('/cards/00000000-0000-0000-0000-000000000000');
 	await expect(alert(page)).toHaveText(FAILED);
+});
+
+/** A new account with the card "ev", on the screen of that card, from its deck. */
+async function onCard(page: Page) {
+	await writing(page);
+	await fill(page, 'ev', 'casa');
+	await button(page, 'Save 2 cards').click();
+	await button(page, 'Back to decks').click();
+	await row(page, 'Turkish').click();
+	await card(page, 'ev', 'casa').click();
+	await expect(heading(page, 'Edit card')).toBeVisible();
+}
+
+/** Holds requests to `url` back until the function it returns is called. */
+async function hold(page: Page, url: string) {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(url, async (route) => {
+		if (route.request().method() !== 'GET') await held;
+		await route.continue();
+	});
+	return release;
+}
+
+for (const [name, leave] of [
+	['saving', (page: Page) => field(page, 'Word').fill('at').then(() => button(page, 'Save').click())],
+	['the back arrow', (page: Page) => button(page, 'Back to the deck').click()]
+] as const) {
+	test(`after ${name} on a card, the first "Back" leaves the deck`, async ({ page }) => {
+		await onCard(page);
+		await leave(page);
+		await expect(heading(page, 'Turkish')).toBeVisible();
+		await page.goBack();
+		await expect(heading(page, 'Decks')).toBeVisible();
+	});
+}
+
+test('a card opened by its address leads to its deck', async ({ page }) => {
+	await onCard(page);
+	const address = page.url();
+
+	await page.goto(address);
+	await button(page, 'Back to the deck').click();
+	await expect(heading(page, 'Turkish')).toBeVisible();
+
+	// Back on the card with the deck ahead: the arrow still leads to the deck.
+	await page.goBack();
+	await expect(heading(page, 'Edit card')).toBeVisible();
+	await button(page, 'Back to the deck').click();
+	await expect(heading(page, 'Turkish')).toBeVisible();
+
+	await page.goto(address);
+	await field(page, 'Word').fill('at');
+	await button(page, 'Save').click();
+	await expect(card(page, 'at', 'casa')).toBeVisible();
+});
+
+test('a card left while it is being saved stays left', async ({ page }) => {
+	await onCard(page);
+	const release = await hold(page, '**/api/notes/*');
+	await field(page, 'Word').fill('at');
+	await button(page, 'Save').click();
+	await button(page, 'Back to the deck').click();
+	await expect(heading(page, 'Turkish')).toBeVisible();
+
+	const answered = page.waitForResponse((response) => response.request().method() === 'PUT');
+	release();
+	await (await answered).finished();
+	// Time for the app to act on the answer: it must not go back once more.
+	await page.waitForTimeout(500);
+	await expect(heading(page, 'Turkish')).toBeVisible();
+});
+
+test('nothing can be typed while a new card is being saved', async ({ page }) => {
+	await writing(page);
+	await fill(page, 'ev', 'casa');
+	const release = await hold(page, '**/api/decks/*/notes');
+	await button(page, 'Save 2 cards').click();
+	for (const label of ['Word', 'Translation', 'Explanation']) {
+		await expect(field(page, label)).not.toBeEditable();
+	}
+	release();
+	await expect(page.getByRole('status')).toHaveText('2 cards saved to Turkish');
+	await button(page, 'Write it yourself').click();
+	await expect(field(page, 'Word')).toBeEditable();
+});
+
+test('nothing can be typed while a change is being saved', async ({ page }) => {
+	await onCard(page);
+	await field(page, 'Word').fill(' ');
+	const release = await hold(page, '**/api/notes/*');
+	await button(page, 'Save').click();
+	for (const label of ['Word', 'Translation', 'Explanation']) {
+		await expect(field(page, label)).not.toBeEditable();
+	}
+	// The save is refused: the fields can be corrected.
+	release();
+	await expect(alert(page)).toHaveText(EMPTY);
+	await expect(field(page, 'Word')).toBeEditable();
 });

@@ -34,6 +34,8 @@
 	let draft = $state<Draft | null>(null);
 	/** Whether the last thing done here was saving cards. */
 	let saved = $state(false);
+	/** While a save is on its way: what is typed then would not be sent. */
+	let saving = $state(false);
 
 	onMount(async () => {
 		try {
@@ -58,6 +60,7 @@
 		const sending = draft;
 		if (!sending) return;
 		sending.failure = '';
+		saving = true;
 		const fields = { ...sending.fields };
 		try {
 			await api('POST', `${url}/notes`, { id: sending.id, ...fields });
@@ -68,9 +71,9 @@
 			sending.unsure ||= code === 'failed';
 			sending.failure = code;
 			return;
+		} finally {
+			saving = false;
 		}
-		// Not after the check screen was left.
-		if (draft !== sending) return;
 		draft = null;
 		saved = true;
 	});
@@ -102,7 +105,7 @@
 	/>
 	<div class="check">
 		<div class="card">
-			<CardFields bind:fields={draft.fields} editing={draft.editing} />
+			<CardFields bind:fields={draft.fields} editing={draft.editing} readonly={saving} />
 		</div>
 		<div class="makes">
 			{#each makes as part}
