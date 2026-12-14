@@ -39,11 +39,13 @@ must be visible and limited.
 - Language decks only in this release, but the deck itself stays general:
   language settings are kept apart from it, so other kinds of deck later have
   no language fields.
-- Each language deck has a learning language and a translation language,
+- Each language deck has a learning language and a starting language (the one
+  translated into),
   chosen by the user (for example learning English, translation Italian).
   Both must be stored in the database (not there yet).
   They are picked from a searchable list of all languages, stored in its own
   database table. Dialects are left aside for now.
+- A deck's languages cannot be changed after it is created.
 - Create, rename, delete decks.
 - Add, edit, delete and search cards by hand.
 - A saved card can also be regenerated with AI from its edit screen. It asks
@@ -56,11 +58,11 @@ must be visible and limited.
   earlier idea of two linked cards with a question on edit.
 - First release: users edit what is in the fields, not note types or layouts.
   Built-in "Language" type with exactly three fields (Word, Translation,
-  Explanation) plus imported types, with scripts stripped from imported
-  layouts.
+  Explanation). Imported types come later with Anki import, with scripts
+  stripped from their layouts.
 - The two cards are scheduled independently; showing both on the same day is
   fine.
-- Export decks.
+- Export decks as Anki files (`.apkg`).
 
 ### AI card creation
 - Input: a word, or a sentence with the target word specified.
@@ -74,6 +76,7 @@ must be visible and limited.
 - Current prompt and format: `java_legacy/.../repository/ChatGptRepository.java`
   and `service/VocabularyService.java`.
 - Preview the three fields, then edit, regenerate or save.
+- If the AI cannot work out the word, a popup says so.
 - With a sentence, use the word's meaning in that sentence; otherwise its most
   common meaning.
 - A conjugated verb becomes the infinitive; the conjugated form goes in the
@@ -97,8 +100,20 @@ must be visible and limited.
   rules.
 - Editable by the user per deck: level, what to focus on, how detailed the
   explanation is, and a short free note with a length limit.
-- The admin can download and upload the fixed part. It is tracked in git and
-  tested locally.
+- The admin can see, download and upload the fixed part. It is tracked in git
+  and tested locally.
+
+Implementation note: the fixed part will contain keywords (placeholders) that
+the app replaces with the user's values before sending it to the AI. Their
+names and syntax are not decided; settle them with the prompt wording. Values
+this scope already sends, as candidates (list proposed by Claude):
+- from the deck: learning language, starting language, level, focus,
+  explanation detail, the user's note;
+- from the request: the word, or the sentence and target word;
+- when regenerating: the current three fields and the optional hints.
+
+Also proposed, not confirmed: on upload, reject a prompt with an unknown
+keyword or a required one missing, so a typo cannot reach every user.
 
 ### Study
 - Show due cards, reveal the answer, rate Again / Hard / Good / Easy.
@@ -108,40 +123,41 @@ must be visible and limited.
 - Times are stored in UTC. The user's phone time zone decides when a day
   starts.
 - No undo of a rating and no pausing of cards.
+- Each rating button shows when the card would come back, computed for that
+  card (FSRS and the learning steps).
+- With nothing left to study, tapping Study shows a popup; finishing the last
+  card shows the same text on the study screen.
 - Users can change the study settings. Proposed defaults, per deck (Anki's):
   20 new cards and 200 reviews per day, 90% target retention, new-card steps
   1 and 10 minutes, 10 minutes after forgetting, longest interval 100 years.
   The new day starts at 04:00, set once per user and not per deck. The FSRS
   library only calculates the next due time; the app must handle the limits.
 
-### Import
-- Import decks from Anki `.apkg` files, keeping review history.
-- Fill-in-the-blank cards work as in Anki. Decks inside decks keep their
-  nesting. Paused cards become active (there is no pausing, which keeps the
-  code simpler), and the import summary says how many.
-- No AI involved.
-- No images or audio (storing them would be heavy). Before confirming, tell the
-  user how many files will be left out and which cards will be empty or
-  incomplete.
-
 ### Limits and usage
 - A money budget per user, with a monthly limit and a daily limit of 5% of
   it. No weekly limit.
 - When a limit is reached, only AI features stop; study and manual cards keep
-  working.
+  working. A popup tells the user, with what was used and what is left, today
+  and this month.
+- Money is shown in US dollars (OpenAI bills in them), rounded to cents (store it more precisely: one
+  card costs less than a cent).
 
 ### Admin
 - Invite, suspend and reactivate users. Users are never deleted; their data
   and spending records are kept.
 - The invite page gives a link to send and the same link as a QR code.
   Each link is single use, and the admin sets when it expires at creation.
-- See who uses the app and what each person costs.
-- Set limits.
+- See who uses the app and what each person costs, by day, week, month, year
+  or a chosen date range. The user list can be searched, filtered by status and
+  ordered.
+- Set the default monthly limit (starts at $1), used by every user without
+  their own limit, and set own limits for single users.
 - Manage the standard prompt.
 - No statistics on edited or regenerated AI cards (rejected).
 
 ### Feedback
-- Users write to the owner about the app (bugs, ideas).
+- Users write to the owner about the app (bugs, ideas). The admin reads the
+  messages on a feedback page.
 - No rating of AI cards.
 
 ### Prompt test tool (owner only)
@@ -158,6 +174,13 @@ must be visible and limited.
 - Offline use.
 - General (non-language) decks, manual only, no AI.
 - Card audio (pronunciation).
+- Import decks from Anki `.apkg` files, keeping review history (moved out of
+  the first release on 2026-12-14). Already discussed for when it is built:
+  fill-in-the-blank cards work as in Anki; decks inside decks keep their
+  nesting; paused cards become active and the import summary says how many; no
+  AI; before confirming, ask for the deck's two languages and tell the user
+  how many images and audio files will be left out and which cards will be
+  empty or incomplete.
 - Importing images and audio.
 - Sharing decks between users.
 - Payments.
@@ -182,12 +205,10 @@ Already discussed for when it is built:
 
 ## Proposed by Claude, not confirmed
 
-- Keep Rust, Axum and SQLite. Server-rendered pages with htmx need to be
-  re-evaluated because of the future offline mode.
 - A global spending cap for the whole app.
 - Users see their own usage and what is left.
 - Warn when a word is already in the deck.
-- Explanation language is the same as the deck's translation language.
+- Explanation language is the same as the deck's starting language.
 
 ## Open questions
 
@@ -215,40 +236,129 @@ Decided while drawing:
 - After saving new cards, stay on the add screen.
 - Check screen shows the three fields, then "Makes 2 cards: Word →
   Translation and Translation → Word".
-- Tapping a deck row opens the deck page: Study, search, card list. The "..."
+- Tapping a deck row opens the deck page: search, card list, and Study at the
+  bottom. The "..."
   button at the top right has deck settings, rename, export, delete.
 - Edit card: a bottom row of icon-only buttons (delete, regenerate, save).
 - Deck settings: AI settings including level (kept on purpose, it guides the
   user). Under Study only new cards and reviews per day are visible; the rest
   is under "Additional settings". Each study setting has an (i) tooltip that
   also closes on a tap elsewhere.
-- The blue accent stays.
+- The blue accent stays. All primary buttons are blue.
+- The add screen has a text field and a second, optional field for the word
+  wanted from a sentence. Recording happens on the same screen; there is no
+  separate speaking screen and no sample quote.
+- The check screen says "Heard" for speech and "You typed" for text. Cards
+  written by hand show neither, and no Regenerate.
+- Admin tools sit under an "Admin" heading on the account screen.
+- The study explanation is aligned left.
+- Every Save button (account, deck settings, user limit, edit card) is active
+  only when something changed. In the code this is one shared component, so the
+  rule and the look are changed in one file (in the mockups:
+  `SaveButton.dc.html`).
+- The app has no name yet.
 - Icons come from Lucide (the set shadcn uses), copied one by one.
 
-Drawn: deck list, new deck, add, speaking, check, study, deck page, edit card,
-deck settings, account, log in, accept invitation, reset password, admin
-invite.
+Shared components, to keep in the real app (each one file in the mockups):
+Button, SaveButton, ScreenHeader, Field (text boxes), Dialog (every popup),
+Notice (status messages), SettingRow, ShareLink, DeckRow. Buttons are all 52px
+high. Dropdowns are not shared yet.
 
-Not drawn yet:
-- Anki import (show what is left out before confirming; ask for the deck's two
-  languages).
-- Admin: user list with cost, limits, suspend and reactivate, create a
-  password reset link.
-- Admin: download and upload the standard prompt.
+Drawn: deck list (also empty), new deck, add (also recording, limit reached,
+word problem), check (also written by hand), study (also done for today),
+deck page (also nothing to study), edit card, deck settings, account, log in,
+accept invitation, reset password, admin invite, user list, user page,
+standard prompt and feedback.
+
+Error messages (decided 2026-12-14, drawn in their own "Error messages" row):
+one line of red text just above the button that was tapped (`Notice` with
+`kind="error"`, also inside `Dialog`). Plain words, no codes, and what was
+typed is kept. An expired or used link shows only the message, in the middle of
+the screen. Popups stay only for the AI limit and the problem with the word.
+
+| Case | Message |
+|---|---|
+| Wrong username or password | Wrong username or password. |
+| Suspended user logs in | Your account is suspended. |
+| Session ended | Please log in again. |
+| Username taken | That username is taken. |
+| New passwords differ | The passwords don't match. |
+| Current password wrong | Your current password is wrong. |
+| Deck name already used (new, rename) | You already have a deck with that name. |
+| Something left empty | Fill in all the fields. |
+| Microphone blocked | Allow the microphone, or type instead. |
+| Nothing heard | We didn't hear anything. Try again. |
+| AI does not answer | The AI didn't answer. Try again. |
+| No connection, or the app fails | Something went wrong. Try again. |
+| Bad prompt file | This file can't be used. |
+| Expired or used link | This link no longer works. Ask for a new one. |
 
 Placeholders in the mockups, not confirmed: levels A1 to C2, detail Short /
 Normal / Detailed, 200 characters for the AI note, "feels like a phone" meaning
 a web app added to the home screen.
 
+## Database (agreed step by step)
+
+Agreed 2026-12-14, simplified:
+- **decks**: owner (user), name, parent deck (empty for a top deck);
+- **notes**: deck, named fields (Word, Translation, Explanation);
+- **cards**: note, direction, next due date, what the scheduler remembers;
+- **reviews**: card, time, answer.
+
+- **users**: username, password (hashed), admin, suspended, monthly limit,
+  app language, day start;
+- **links**: invitation or password reset, user, expiry, used;
+- **deck settings**: one set per deck (study and AI settings);
+- **deck languages**: learning and starting language, top decks only.
+
+- **AI costs**: one row per AI call: user, time, kind (transcription, new
+  card, regeneration), what it was for (deck and word or sentence), cost.
+  Transcription and card are separate rows;
+- **feedback**: user, time, message;
+- **standard prompt**: upload time and text; the latest is used, older kept;
+- **languages**: the searchable list.
+
+- **note types**: name and field names; **card layouts**: note type, what
+  is on the front and back. Each note has a type; each card has a layout
+  (this is its "direction");
+- **sessions**: who is logged in.
+
+Also: users store their time zone, AI cost rows store provider and model, and
+deleted decks, notes and cards are marked as deleted (for offline later).
+
+Requirement (2026-12-14): the design must be easy to extend (another language,
+another feature). Languages and card types are rows, not code; app texts are
+kept in one file per language; database changes are added as migrations.
+
+Everything is per user: each deck has an owner, and notes, cards and reviews
+belong to that user through their deck.
+
 ## Next steps
 
 1. ~~Review the features and look for what is missing.~~ Done.
-2. Finish the screens. **Start here**, with Anki import.
-3. Database: not defined. An outline was discussed but never written down.
-   Only `users` and `decks` exist.
-4. Write the full design for approval, then plan the implementation, then
-   code.
+2. ~~Finish the screens.~~ Error messages drawn; the user still has to check
+   them.
+3. ~~Database.~~ Agreed, see "Database".
+4. Full design written: `2026-12-14-anki-online-design.md`. Approved
+   2026-12-14. **Start here**: write the implementation plan (in a new chat),
+   then code.
 
-Parent decks, proposed and not yet confirmed: studying a parent includes its
-subdecks, deleting it deletes them (after a warning), and users can create
-subdecks in the app.
+Decks inside decks: in the first release (confirmed 2026-12-14). Studying a
+parent includes its subdecks, deleting it deletes them (after a warning), users
+can create subdecks in the app at any depth, and languages come from the top
+deck. In the mockups: indented rows in the deck list, an "Inside" choice on the
+new deck screen, and the delete warning names the decks inside.
+
+As in Anki: a parent can have its own cards and its counts include its
+subdecks. Studying a deck applies its daily limits to it and everything inside,
+each subdeck's own limits apply too, and limits of decks above the one opened
+do not count. The deck list shows subdecks only after tapping a chevron.
+
+Every deck is a normal deck that can be grouped under another (confirmed
+2026-12-14):
+- each has its own settings, copied from the parent when it is created;
+- search and export cover the deck you are in and everything inside it, so from
+  a subdeck they are limited to that subdeck;
+- names only need to be unique among decks in the same parent;
+- whether a chevron is open is not stored in the database; it is only how
+  the list looks on that device.
