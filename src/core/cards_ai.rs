@@ -65,7 +65,8 @@ pub async fn transcribe(
 ) -> Result<String> {
     let (learning, starting) = decks::languages_of(pool, user_id, deck_id).await?;
     let mime = mime.split(';').next().unwrap_or_default().trim();
-    if !AUDIO_TYPES.contains(&mime) {
+    // Nothing recorded: there is nothing to pay a model to listen to.
+    if !AUDIO_TYPES.contains(&mime) || audio.is_empty() {
         return Err(Error::Invalid);
     }
     let hint = format!(

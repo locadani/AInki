@@ -1150,6 +1150,7 @@ async fn a_recording_that_cannot_be_taken_is_not_sent(pool: PgPool) {
     }
     let big = "a".repeat(MOST);
     assert_eq!(ada.voice("audio/webm", &big).await, refused);
+    assert_eq!(ada.voice("audio/webm", "").await, refused, "empty");
     // Not multipart, and multipart without the recording.
     let path = ada.path("voice");
     assert_eq!(ada.client.post(&path, json!({})).await, refused);
