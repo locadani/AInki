@@ -2,7 +2,7 @@
 
 A self-hosted, multi-user spaced repetition app written in Rust. You can add cards from anywhere with an internet connection, not only from a desktop.
 
-> **Status:** being rewritten for its first release. So far you can accept an invitation, log in, look after your account and manage your decks; cards are not there yet.
+> **Status:** being rewritten for its first release. So far you can accept an invitation, log in, look after your account, manage your decks and write cards by hand; studying and AI cards are not there yet.
 
 ## Why I'm building this
 

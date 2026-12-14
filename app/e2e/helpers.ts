@@ -44,3 +44,24 @@ export async function join(page: Page): Promise<string> {
 	await expect(heading(page, 'Decks')).toBeVisible();
 	return username;
 }
+
+/** The row of a deck in the list: its name, then its counts. */
+export const row = (page: Page, name: string) =>
+	page.getByRole('button', { name: new RegExp(`^${name} 0`) });
+
+// Without decks, "New deck" is both in the header and in the middle.
+export const newDeck = (page: Page) => button(page, 'New deck').first().click();
+
+/** A new deck, from the list and back to it. */
+export async function create(page: Page, name: string, inside?: string) {
+	await newDeck(page);
+	await field(page, 'Name').fill(name);
+	if (inside) {
+		await field(page, 'Inside').selectOption({ label: inside });
+	} else {
+		await field(page, 'Learning language').fill('Turkish');
+		await field(page, 'Starting language').fill('Italian');
+	}
+	await button(page, 'Create deck').click();
+	await expect(heading(page, 'Decks')).toBeVisible();
+}

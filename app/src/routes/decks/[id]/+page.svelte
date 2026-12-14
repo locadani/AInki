@@ -1,4 +1,4 @@
-<!-- One deck. So far only its name and what can be done with the deck itself. -->
+<!-- One deck: its cards, a search in them, and what can be done with the deck itself. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -8,6 +8,7 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Failed from '#lib/components/Failed.svelte';
 	import Field from '#lib/components/Field.svelte';
+	import Notice from '#lib/components/Notice.svelte';
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import { namesInside, type Deck } from '#lib/decks.ts';
 	import { errorText, t } from '#lib/i18n/index.ts';
@@ -16,7 +17,21 @@
 	const id = page.params.id as string;
 	const url = `/api/decks/${encodeURIComponent(id)}`;
 
+	/** A note in the list: what `GET /api/decks/{id}/notes` answers. */
+	interface Row {
+		id: string;
+		word: string;
+		translation: string;
+	}
+
+	const search = (query: string) => api<Row[]>('GET', `${url}/notes?q=${encodeURIComponent(query)}`);
+
 	let deck = $state<Deck>();
+	let notes = $state<Row[]>([]);
+	let query = $state('');
+	let searchFailure = $state('');
+	/** Which search is the latest: an earlier one may answer after it. */
+	let searches = 0;
 	/** Every deck, for the delete warning to name those inside this one. */
 	let decks: Deck[] = [];
 	let failed = $state(false);
@@ -29,11 +44,13 @@
 
 	onMount(async () => {
 		try {
-			const [one, all] = await Promise.all([
+			const [one, all, found] = await Promise.all([
 				api<Deck>('GET', url),
-				api<Deck[]>('GET', '/api/decks')
+				api<Deck[]>('GET', '/api/decks'),
+				search('')
 			]);
 			decks = all;
+			notes = found;
 			deck = one;
 		} catch {
 			failed = true;
@@ -41,6 +58,19 @@
 	});
 
 	const code = (caught: unknown) => (caught instanceof ApiError ? caught.code : 'failed');
+
+	async function find(typed: string) {
+		query = typed;
+		const mine = ++searches;
+		try {
+			const found = await search(typed);
+			if (mine !== searches) return;
+			notes = found;
+			searchFailure = '';
+		} catch (caught) {
+			if (mine === searches) searchFailure = code(caught);
+		}
+	}
 
 	function askRename() {
 		menuOpen = false;
@@ -110,6 +140,27 @@
 			</div>
 		{/if}
 	</div>
+
+	<div class="search">
+		<Field
+			label={t('search_cards')}
+			hideLabel
+			type="search"
+			placeholder={t('search_cards')}
+			autocomplete="off"
+			bind:value={() => query, find}
+		/>
+		{#if searchFailure}<Notice kind="error" text={errorText(searchFailure)} />{/if}
+	</div>
+	<div class="notes">
+		{#each notes as note (note.id)}
+			<button type="button" onclick={() => goto(`/cards/${note.id}`)}>
+				<b>{note.word}</b>
+				<span>{note.translation}</span>
+			</button>
+		{/each}
+		{#if query && !notes.length}<p>{t('no_match')}</p>{/if}
+	</div>
 {/if}
 
 {#if renaming}
@@ -149,6 +200,45 @@
 <style>
 	.top {
 		position: relative;
+	}
+
+	.search {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 4px 16px 12px;
+	}
+
+	.notes {
+		border-top: 1px solid var(--row-border);
+	}
+
+	.notes button {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		width: 100%;
+		min-height: 64px;
+		padding: 10px 16px;
+		overflow-wrap: anywhere;
+		border-bottom: 1px solid var(--row-border);
+		background: #fff;
+		text-align: left;
+	}
+
+	.notes b {
+		font-size: 18px;
+	}
+
+	.notes span {
+		color: var(--muted);
+		font-size: 14px;
+	}
+
+	.notes p {
+		margin: 0;
+		padding: 24px 16px;
+		color: var(--muted);
 	}
 
 	.elsewhere {

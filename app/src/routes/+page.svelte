@@ -72,6 +72,7 @@
 				counts={{ new: 0, learn: 0, due: 0 }}
 				ontoggle={() => toggle(deck.id)}
 				onopen={() => goto(`/decks/${deck.id}`)}
+				onadd={() => goto(`/decks/${deck.id}/add`)}
 			/>
 		{/each}
 	</div>

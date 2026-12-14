@@ -1,29 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { alert, button, field, heading, join } from './helpers';
+import { alert, button, create, field, heading, join, newDeck, row } from './helpers';
 
 const TAKEN = 'You already have a deck with that name.';
 const EMPTY = 'Fill in all the fields.';
-
-/** The row of a deck in the list: its name, then its counts. */
-const row = (page: Page, name: string) =>
-	page.getByRole('button', { name: new RegExp(`^${name} 0`) });
-
-// Without decks, "New deck" is both in the header and in the middle.
-const newDeck = (page: Page) => button(page, 'New deck').first().click();
-
-async function create(page: Page, name: string, inside?: string) {
-	await newDeck(page);
-	await field(page, 'Name').fill(name);
-	if (inside) {
-		await field(page, 'Inside').selectOption({ label: inside });
-	} else {
-		await field(page, 'Learning language').fill('Turkish');
-		await field(page, 'Starting language').fill('Italian');
-	}
-	await button(page, 'Create deck').click();
-	await expect(heading(page, 'Decks')).toBeVisible();
-}
 
 async function openMenu(page: Page, entry: string) {
 	await button(page, 'Deck options').click();
@@ -40,8 +20,6 @@ test('decks are made, nested, renamed and deleted', async ({ page }) => {
 	await expect(row(page, 'Turkish')).toHaveText(/Turkish\s*0\s*new\s*0\s*learn\s*0\s*due/);
 	await expect(page.getByText('No decks yet')).toHaveCount(0);
 	await expect(button(page, 'Show decks inside Turkish')).toHaveCount(0);
-	// Cards come later: nothing on the row may lead nowhere.
-	await expect(button(page, 'Add a card to Turkish with AI')).toHaveCount(0);
 
 	await newDeck(page);
 	await field(page, 'Name').fill('Verbs');
