@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Try it</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3b36c9}a:hover{color:#2a2699}
+button,input,textarea{font-family:inherit;color:inherit}
+button{cursor:pointer;border:0}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #f0a92e;outline-offset:2px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;overflow:hidden;position:relative;display:flex;flex-direction:column;background:#f3f5f8;color:#14213d;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif">
+<sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:22px 16px 12px"><h1 style="margin:0;font-size:28px">Decks</h1>
+<div style="display:flex;align-items:center;gap:4px"><dc-import name="Button" label="New deck" kind="link" on-press="{{ newDeck }}" hint-size="100%,52px"></dc-import><button onClick="{{ openAccount }}" aria-label="Account" style="width:44px;height:44px;border-radius:12px;background:transparent;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="10" r="3" /><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662" /></svg></button></div></div>
+<div style="border-top:1px solid #e3e7ee">
+<sc-for list="{{ decks }}" as="d" hint-placeholder-count="3"><dc-import name="DeckRow" deck-name="{{ d.deckName }}" level="{{ d.level }}" has-children="{{ d.hasChildren }}" expanded="{{ d.expanded }}" on-toggle="{{ d.toggle }}" new-count="{{ d.newCount }}" learn="{{ d.learn }}" due="{{ d.due }}" on-open="{{ d.open }}" on-add="{{ d.add }}" hint-size="100%,85px"></dc-import></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ noDecks }}" hint-placeholder-val="{{ false }}"><div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center"><b style="font-size:22px">No decks yet</b><p style="margin:0;font-size:16px;line-height:1.5;color:#56627a">Create a deck to start adding words.</p><div style="margin-top:12px"><dc-import name="Button" label="New deck" on-press="{{ newDeck }}" hint-size="100%,52px"></dc-import></div></div></sc-if>
+<sc-if value="{{ isNew }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="New deck" back-label="Back to decks" on-back="{{ home }}" hint-size="100%,64px"></dc-import>
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:18px">
+<dc-import name="Field" label="Name" initial="{{ newName }}" placeholder="Deck name" hint-size="100%,80px"></dc-import>
+<label style="display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:15px">Inside<select value="{{ parent }}" onChange="{{ setParent }}" style="box-sizing:border-box;width:100%;border-radius:12px;border:1.5px solid #c9d0dc;background:#fff;color:#14213d;font-size:16px;font-weight:400;padding:0 12px;height:48px"><option value="">No other deck</option><option value="Turkish">Turkish</option><option value="Verbs">Turkish › Verbs</option><option value="Food">Turkish › Food</option><option value="English">English</option><option value="German">German</option></select></label>
+<sc-if value="{{ hasParent }}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:15px;line-height:1.5;color:#56627a">Learning <b style="color:#14213d">{{ parentLanguages }}</b>, like the top deck.</p></sc-if>
+<sc-if value="{{ noParent }}" hint-placeholder-val="{{ true }}">
+<datalist id="languages"><option value="Arabic"></option><option value="Bengali"></option><option value="Chinese"></option><option value="Dutch"></option><option value="English"></option><option value="French"></option><option value="German"></option><option value="Greek"></option><option value="Hindi"></option><option value="Italian"></option><option value="Japanese"></option><option value="Korean"></option><option value="Polish"></option><option value="Portuguese"></option><option value="Russian"></option><option value="Spanish"></option><option value="Swedish"></option><option value="Turkish"></option><option value="Ukrainian"></option></datalist>
+<dc-import name="Field" label="Learning language" initial="Turkish" placeholder="Search languages" list="languages" hint-size="100%,80px"></dc-import>
+<dc-import name="Field" label="Starting language" initial="Italian" placeholder="Search languages" list="languages" hint-size="100%,80px"></dc-import>
+</sc-if>
+</div>
+<div style="flex:1"></div>
+<div style="padding:16px 16px 24px"><sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if>
+<dc-import name="Button" label="Create deck" on-press="{{ home }}" hint-size="100%,52px"></dc-import></div></sc-if>
+<sc-if value="{{ isAdd }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="Add to {{ deck }}" back-label="Back to decks" on-back="{{ home }}" hint-size="100%,64px"></dc-import>
+<sc-if value="{{ saved }}" hint-placeholder-val="{{ false }}"><div style="margin:0 16px 12px"><dc-import name="Notice" text="2 cards saved to {{ deck }}" hint-size="100%,48px"></dc-import></div></sc-if>
+<sc-if value="{{ recording }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center">
+<button onClick="{{ send }}" aria-label="Stop and make the cards" style="width:96px;height:96px;border-radius:999px;background:#ffc247;box-shadow:0 0 0 14px #ffc24740;display:flex;align-items:center;justify-content:center"><span style="width:28px;height:28px;border-radius:6px;background:#14213d"></span></button>
+<b role="status" style="margin-top:12px;font-size:18px">Listening… tap when done</b>
+<p style="margin:0;color:#56627a;font-size:16px;line-height:1.5">Say the word, or a whole sentence and which word you want. Any language you like.</p></div></sc-if>
+<sc-if value="{{ notRecording }}" hint-placeholder-val="{{ true }}">
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:14px">
+<p style="margin:0;font-size:22px;line-height:1.35;font-weight:700">Type or say a word, or a sentence and the word you want from it</p>
+<div style="display:flex;gap:10px;align-items:center">
+<div style="flex:1;min-width:0"><dc-import name="Field" label="Word or sentence" hide-label="{{ true }}" placeholder="Type a word or sentence" value="{{ text }}" on-change="{{ type }}" hint-size="100%,52px"></dc-import></div>
+<sc-if value="{{ hasText }}" hint-placeholder-val="{{ false }}"><button onClick="{{ send }}" style="height:64px;width:72px;border-radius:999px;background:#ffc247;color:#14213d;font-weight:700;font-size:16px">Make</button></sc-if>
+<sc-if value="{{ noText }}" hint-placeholder-val="{{ true }}"><button onClick="{{ listen }}" aria-label="Say a word or sentence" style="height:64px;width:64px;border-radius:999px;background:#ffc247;color:#14213d;display:flex;align-items:center;justify-content:center"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button></sc-if>
+</div>
+<dc-import name="Field" label="Word you want from the sentence (optional)" value="{{ target }}" placeholder="Only if you typed a sentence" on-change="{{ typeTarget }}" hint-size="100%,80px"></dc-import>
+</div>
+</sc-if>
+<div style="flex:1"></div>
+<div style="padding:0 16px;text-align:center"><sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if>
+</div>
+<div style="padding:16px 16px 24px;text-align:center"><dc-import name="Button" label="Write it yourself" kind="underlined" on-press="{{ manual }}" hint-size="100%,52px"></dc-import></div></sc-if>
+<sc-if value="{{ isPreview }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="Cards for {{ deck }}" back-label="Discard and go back" on-back="{{ home }}" hint-size="100%,64px"></dc-import>
+<div style="padding:0 16px;display:flex;flex-direction:column;gap:12px;flex:1">
+<sc-if value="{{ generated }}" hint-placeholder-val="{{ true }}"><div style="font-size:14px;line-height:1.4;color:#56627a">{{ sourceLine }}<br><b style="color:#14213d">{{ understood }}</b></div></sc-if>
+<sc-if value="{{ reading }}" hint-placeholder-val="{{ true }}"><div style="background:#fff;border-radius:16px;border:1px solid #dde2ea;padding:14px 16px;display:flex;flex-direction:column;gap:14px">
+<div><div style="font-size:13px;color:#56627a">Word</div><div style="font-size:24px;font-weight:700">{{ word }}</div></div>
+<div><div style="font-size:13px;color:#56627a">Translation</div><div style="font-size:24px;font-weight:700">{{ translation }}</div></div>
+<div><div style="font-size:13px;color:#56627a">Explanation</div><div style="font-size:15px;line-height:1.5;white-space:pre-line">{{ explanation }}</div></div>
+</div></sc-if>
+<sc-if value="{{ editing }}" hint-placeholder-val="{{ false }}"><div style="background:#fff;border-radius:16px;border:1px solid #dde2ea;padding:14px 16px;display:flex;flex-direction:column;gap:14px">
+<dc-import name="Field" label="Word" value="{{ word }}" on-change="{{ setWord }}" hint-size="100%,80px"></dc-import>
+<dc-import name="Field" label="Translation" value="{{ translation }}" on-change="{{ setTranslation }}" hint-size="100%,80px"></dc-import>
+<dc-import name="Field" label="Explanation" type="textarea" value="{{ explanation }}" rows="7" on-change="{{ setExplanation }}" hint-size="100%,80px"></dc-import>
+</div></sc-if>
+<div style="font-size:15px;line-height:1.5;color:#56627a;padding:0 4px">Makes 2 cards: <b style="color:#14213d">Word → Translation</b> and <b style="color:#14213d">Translation → Word</b>. Both show the explanation on the back.</div>
+</div>
+<div style="padding:12px 16px 24px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;gap:10px"><div style="flex:1"><dc-import name="Button" label="{{ editLabel }}" kind="secondary" on-press="{{ toggleEdit }}" hint-size="100%,52px"></dc-import></div><sc-if value="{{ generated }}" hint-placeholder-val="{{ true }}"><div style="flex:1"><dc-import name="Button" label="Regenerate" kind="secondary" on-press="{{ regen }}" hint-size="100%,52px"></dc-import></div></sc-if></div>
+<sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if>
+<dc-import name="Button" label="Save 2 cards" on-press="{{ save }}" hint-size="100%,52px"></dc-import></div></sc-if>
+<sc-if value="{{ isCards }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="{{ deck }}" back-label="Back to decks" on-back="{{ home }}" on-menu="{{ openMenu }}" hint-size="100%,64px"></dc-import>
+<div style="padding:4px 16px 12px;display:flex;flex-direction:column;gap:12px">
+<dc-import name="Field" label="Search cards" hide-label="{{ true }}" type="search" value="{{ query }}" placeholder="Search cards" on-change="{{ search }}" hint-size="100%,52px"></dc-import>
+</div>
+<div style="flex:1;min-height:0;overflow:auto;border-top:1px solid #e3e7ee">
+<sc-for list="{{ cards }}" as="c" hint-placeholder-count="6">
+<button onClick="{{ c.open }}" style="display:flex;flex-direction:column;gap:2px;width:100%;min-height:64px;padding:10px 16px;background:#fff;border-bottom:1px solid #e3e7ee;text-align:left"><b style="font-size:18px">{{ c.word }}</b><span style="font-size:14px;color:#56627a">{{ c.translation }}</span></button>
+</sc-for>
+<sc-if value="{{ noCards }}" hint-placeholder-val="{{ false }}"><p style="margin:0;padding:24px 16px;color:#56627a">No cards match your search.</p></sc-if>
+</div>
+<div style="padding:12px 16px 24px;border-top:1px solid #e3e7ee"><dc-import name="Button" label="Study" on-press="{{ study }}" hint-size="100%,52px"></dc-import></div></sc-if>
+<sc-if value="{{ isCard }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="Edit card" back-label="Back to the deck" on-back="{{ toDeck }}" hint-size="100%,64px"></dc-import>
+<div style="padding:8px 16px;display:flex;flex-direction:column;gap:16px">
+<dc-import name="Field" label="Word" value="{{ cardWord }}" on-change="{{ setCardWord }}" hint-size="100%,80px"></dc-import>
+<dc-import name="Field" label="Translation" value="{{ cardTranslation }}" on-change="{{ setCardTranslation }}" hint-size="100%,80px"></dc-import>
+<dc-import name="Field" label="Explanation" type="textarea" value="{{ cardExplanation }}" rows="8" on-change="{{ setCardExplanation }}" hint-size="100%,80px"></dc-import>
+</div>
+<div style="flex:1"></div>
+<div style="padding:0 16px"><sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if>
+</div>
+<div style="padding:12px 16px 24px;display:flex;gap:8px">
+<div style="flex:1"><dc-import name="Button" label="Delete card" kind="dangerOutline" icon="trash" on-press="{{ deleteCard }}" hint-size="100%,52px"></dc-import></div>
+<div style="flex:1"><dc-import name="Button" label="Regenerate with AI" kind="secondary" icon="refresh" on-press="{{ regenCard }}" hint-size="100%,52px"></dc-import></div>
+<div style="flex:1"><dc-import name="SaveButton" current="{{ cardNow }}" saved="{{ cardSaved }}" on-save="{{ saveCard }}" icon="{{ true }}" hint-size="100%,52px"></dc-import></div></div></sc-if>
+<sc-if value="{{ isAdminInvite }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="Invite a user" back-label="Back to account" on-back="{{ openAccount }}" hint-size="100%,64px"></dc-import>
+<div style="flex:1;min-height:0;overflow:auto;padding:8px 16px 24px;display:flex;flex-direction:column;gap:16px">
+<sc-if value="{{ noInvite }}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:15px;line-height:1.5">Create a link, then send it yourself or let the person scan its QR code.</p>
+<dc-import name="Field" label="Link expires after (days)" type="numeric" value="{{ expiryDays }}" on-change="{{ setExpiry }}" hint-size="100%,80px"></dc-import>
+<dc-import name="Button" label="Create invitation" on-press="{{ createInvite }}" hint-size="100%,52px"></dc-import></sc-if>
+<sc-if value="{{ hasInvite }}" hint-placeholder-val="{{ true }}">
+<div style="align-self:center;background:#fff;border:1px solid #dde2ea;border-radius:18px;padding:12px"><svg width="240" height="240" viewBox="-3 -3 37 37" shape-rendering="crispEdges" role="img" aria-label="QR code of the invitation link"><path d="M1 1h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM6 1h1v1h-1zM7 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM11 1h1v1h-1zM12 1h1v1h-1zM17 1h1v1h-1zM20 1h1v1h-1zM21 1h1v1h-1zM23 1h1v1h-1zM24 1h1v1h-1zM25 1h1v1h-1zM26 1h1v1h-1zM27 1h1v1h-1zM28 1h1v1h-1zM29 1h1v1h-1zM1 2h1v1h-1zM7 2h1v1h-1zM9 2h1v1h-1zM12 2h1v1h-1zM13 2h1v1h-1zM19 2h1v1h-1zM21 2h1v1h-1zM23 2h1v1h-1zM29 2h1v1h-1zM1 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM7 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM14 3h1v1h-1zM16 3h1v1h-1zM21 3h1v1h-1zM23 3h1v1h-1zM25 3h1v1h-1zM26 3h1v1h-1zM27 3h1v1h-1zM29 3h1v1h-1zM1 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM16 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM23 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM29 4h1v1h-1zM1 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM7 5h1v1h-1zM10 5h1v1h-1zM13 5h1v1h-1zM17 5h1v1h-1zM20 5h1v1h-1zM23 5h1v1h-1zM25 5h1v1h-1zM26 5h1v1h-1zM27 5h1v1h-1zM29 5h1v1h-1zM1 6h1v1h-1zM7 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM17 6h1v1h-1zM20 6h1v1h-1zM21 6h1v1h-1zM23 6h1v1h-1zM29 6h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM9 7h1v1h-1zM11 7h1v1h-1zM13 7h1v1h-1zM15 7h1v1h-1zM17 7h1v1h-1zM19 7h1v1h-1zM21 7h1v1h-1zM23 7h1v1h-1zM24 7h1v1h-1zM25 7h1v1h-1zM26 7h1v1h-1zM27 7h1v1h-1zM28 7h1v1h-1zM29 7h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM15 8h1v1h-1zM18 8h1v1h-1zM19 8h1v1h-1zM21 8h1v1h-1zM1 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM14 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM23 9h1v1h-1zM26 9h1v1h-1zM28 9h1v1h-1zM29 9h1v1h-1zM1 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM11 10h1v1h-1zM12 10h1v1h-1zM15 10h1v1h-1zM17 10h1v1h-1zM20 10h1v1h-1zM21 10h1v1h-1zM23 10h1v1h-1zM24 10h1v1h-1zM25 10h1v1h-1zM29 10h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM5 11h1v1h-1zM6 11h1v1h-1zM7 11h1v1h-1zM10 11h1v1h-1zM12 11h1v1h-1zM17 11h1v1h-1zM18 11h1v1h-1zM19 11h1v1h-1zM27 11h1v1h-1zM28 11h1v1h-1zM1 12h1v1h-1zM3 12h1v1h-1zM4 12h1v1h-1zM5 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM17 12h1v1h-1zM21 12h1v1h-1zM23 12h1v1h-1zM24 12h1v1h-1zM25 12h1v1h-1zM29 12h1v1h-1zM1 13h1v1h-1zM4 13h1v1h-1zM7 13h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM20 13h1v1h-1zM26 13h1v1h-1zM27 13h1v1h-1zM2 14h1v1h-1zM6 14h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM16 14h1v1h-1zM18 14h1v1h-1zM20 14h1v1h-1zM21 14h1v1h-1zM23 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM29 14h1v1h-1zM2 15h1v1h-1zM7 15h1v1h-1zM9 15h1v1h-1zM12 15h1v1h-1zM15 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM21 15h1v1h-1zM22 15h1v1h-1zM24 15h1v1h-1zM27 15h1v1h-1zM28 15h1v1h-1zM29 15h1v1h-1zM3 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM12 16h1v1h-1zM13 16h1v1h-1zM14 16h1v1h-1zM16 16h1v1h-1zM21 16h1v1h-1zM22 16h1v1h-1zM25 16h1v1h-1zM28 16h1v1h-1zM2 17h1v1h-1zM3 17h1v1h-1zM6 17h1v1h-1zM7 17h1v1h-1zM9 17h1v1h-1zM10 17h1v1h-1zM17 17h1v1h-1zM20 17h1v1h-1zM21 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM25 17h1v1h-1zM26 17h1v1h-1zM28 17h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1zM10 18h1v1h-1zM12 18h1v1h-1zM14 18h1v1h-1zM18 18h1v1h-1zM21 18h1v1h-1zM24 18h1v1h-1zM26 18h1v1h-1zM27 18h1v1h-1zM28 18h1v1h-1zM1 19h1v1h-1zM3 19h1v1h-1zM7 19h1v1h-1zM8 19h1v1h-1zM10 19h1v1h-1zM11 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM18 19h1v1h-1zM21 19h1v1h-1zM25 19h1v1h-1zM27 19h1v1h-1zM3 20h1v1h-1zM8 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM17 20h1v1h-1zM18 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM22 20h1v1h-1zM24 20h1v1h-1zM25 20h1v1h-1zM27 20h1v1h-1zM2 21h1v1h-1zM3 21h1v1h-1zM4 21h1v1h-1zM6 21h1v1h-1zM7 21h1v1h-1zM11 21h1v1h-1zM14 21h1v1h-1zM16 21h1v1h-1zM17 21h1v1h-1zM18 21h1v1h-1zM21 21h1v1h-1zM22 21h1v1h-1zM23 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM26 21h1v1h-1zM27 21h1v1h-1zM9 22h1v1h-1zM11 22h1v1h-1zM13 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM17 22h1v1h-1zM21 22h1v1h-1zM25 22h1v1h-1zM26 22h1v1h-1zM27 22h1v1h-1zM28 22h1v1h-1zM29 22h1v1h-1zM1 23h1v1h-1zM2 23h1v1h-1zM3 23h1v1h-1zM4 23h1v1h-1zM5 23h1v1h-1zM6 23h1v1h-1zM7 23h1v1h-1zM9 23h1v1h-1zM12 23h1v1h-1zM14 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM21 23h1v1h-1zM23 23h1v1h-1zM25 23h1v1h-1zM26 23h1v1h-1zM28 23h1v1h-1zM1 24h1v1h-1zM7 24h1v1h-1zM9 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM16 24h1v1h-1zM17 24h1v1h-1zM19 24h1v1h-1zM21 24h1v1h-1zM25 24h1v1h-1zM26 24h1v1h-1zM28 24h1v1h-1zM1 25h1v1h-1zM3 25h1v1h-1zM4 25h1v1h-1zM5 25h1v1h-1zM7 25h1v1h-1zM10 25h1v1h-1zM11 25h1v1h-1zM12 25h1v1h-1zM15 25h1v1h-1zM16 25h1v1h-1zM17 25h1v1h-1zM21 25h1v1h-1zM22 25h1v1h-1zM23 25h1v1h-1zM24 25h1v1h-1zM25 25h1v1h-1zM27 25h1v1h-1zM1 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM5 26h1v1h-1zM7 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM12 26h1v1h-1zM13 26h1v1h-1zM15 26h1v1h-1zM16 26h1v1h-1zM20 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM29 26h1v1h-1zM1 27h1v1h-1zM3 27h1v1h-1zM4 27h1v1h-1zM5 27h1v1h-1zM7 27h1v1h-1zM9 27h1v1h-1zM12 27h1v1h-1zM13 27h1v1h-1zM14 27h1v1h-1zM17 27h1v1h-1zM18 27h1v1h-1zM20 27h1v1h-1zM24 27h1v1h-1zM27 27h1v1h-1zM29 27h1v1h-1zM1 28h1v1h-1zM7 28h1v1h-1zM12 28h1v1h-1zM13 28h1v1h-1zM15 28h1v1h-1zM16 28h1v1h-1zM21 28h1v1h-1zM23 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM28 28h1v1h-1zM1 29h1v1h-1zM2 29h1v1h-1zM3 29h1v1h-1zM4 29h1v1h-1zM5 29h1v1h-1zM6 29h1v1h-1zM7 29h1v1h-1zM9 29h1v1h-1zM12 29h1v1h-1zM13 29h1v1h-1zM14 29h1v1h-1zM15 29h1v1h-1zM17 29h1v1h-1zM19 29h1v1h-1zM20 29h1v1h-1zM21 29h1v1h-1zM23 29h1v1h-1zM28 29h1v1h-1z" fill="#14213d"/></svg></div>
+<dc-import name="ShareLink" url="https://example.com/invite/7Kp2mQ9xVd4T" note="Works once. Expires on {{ expiresOn }}." hint-size="100%,160px"></dc-import>
+</sc-if></div></sc-if>
+<sc-if value="{{ isUsers }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="Users" back-label="Back to account" on-back="{{ openAccount }}" hint-size="100%,64px"></dc-import>
+<div style="padding:4px 16px 12px;display:flex;flex-direction:column;gap:10px">
+<div role="group" aria-label="Period" style="display:flex;gap:4px">
+<sc-for list="{{ periods }}" as="p" hint-placeholder-count="5"><button onClick="{{ p.pick }}" aria-pressed="{{ p.on }}" style="flex:1;min-width:0;min-height:44px;padding:0;border-radius:10px;font-size:14px;font-weight:700;background:{{ p.bg }};color:{{ p.fg }};border:1.5px solid {{ p.line }}">{{ p.label }}</button></sc-for></div>
+<sc-if value="{{ stepping }}" hint-placeholder-val="{{ true }}"><div style="display:flex;align-items:center;gap:8px">
+<button onClick="{{ earlier }}" aria-label="Earlier" style="flex:none;width:48px;height:44px;border-radius:12px;background:#fff;border:1.5px solid #c9d0dc;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+<b aria-live="polite" style="flex:1;text-align:center;font-size:16px">{{ periodLabel }}</b>
+<button onClick="{{ later }}" aria-label="Later" disabled="{{ atLatest }}" style="flex:none;width:48px;height:44px;border-radius:12px;background:#fff;border:1.5px solid #c9d0dc;display:flex;align-items:center;justify-content:center;opacity:{{ laterFade }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div></sc-if>
+<sc-if value="{{ custom }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:10px">
+<dc-import name="Field" label="From" type="date" value="{{ from }}" max="2026-12-14" on-change="{{ setFrom }}" hint-size="100%,80px"></dc-import>
+<dc-import name="Field" label="To" type="date" value="{{ to }}" max="2026-12-14" on-change="{{ setTo }}" hint-size="100%,80px"></dc-import></div></sc-if>
+<dc-import name="Field" label="Search users" hide-label="{{ true }}" type="search" value="{{ userQuery }}" placeholder="Search users" on-change="{{ searchUsers }}" hint-size="100%,52px"></dc-import>
+<div style="display:flex;gap:10px"><select aria-label="Show" value="{{ userFilter }}" onChange="{{ setFilter }}" style="box-sizing:border-box;width:100%;min-width:0;height:48px;border-radius:12px;border:1.5px solid #c9d0dc;background:#fff;color:#14213d;font-size:16px;padding:0 12px"><option value="all">All users</option><option value="active">Active</option><option value="suspended">Suspended</option></select><select aria-label="Order by" value="{{ userSort }}" onChange="{{ setSort }}" style="box-sizing:border-box;width:100%;min-width:0;height:48px;border-radius:12px;border:1.5px solid #c9d0dc;background:#fff;color:#14213d;font-size:16px;padding:0 12px"><option value="high">Highest cost</option><option value="low">Lowest cost</option><option value="name">Name</option><option value="seen">Last used</option></select></div>
+</div>
+<div style="flex:1;min-height:0;overflow:auto;border-top:1px solid #e3e7ee">
+<sc-for list="{{ users }}" as="u" hint-placeholder-count="4">
+<button onClick="{{ u.open }}" style="display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:68px;padding:10px 16px;background:#fff;border-bottom:1px solid #e3e7ee;text-align:left"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><b style="font-size:18px">{{ u.name }}</b><span style="font-size:14px;color:{{ u.color }}">{{ u.status }}</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;flex:none"><b style="font-size:18px">{{ u.spent }}</b><span style="font-size:13px;color:#56627a">{{ u.of }}</span></span></button>
+</sc-for>
+<sc-if value="{{ noUsers }}" hint-placeholder-val="{{ false }}"><p style="margin:0;padding:24px 16px;color:#56627a">No users match.</p></sc-if>
+</div></sc-if>
+<sc-if value="{{ isUser }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="{{ uName }}" back-label="Back to users" on-back="{{ openUsers }}" hint-size="100%,64px"></dc-import>
+<div style="flex:1;min-height:0;overflow:auto;padding:4px 16px 24px;display:flex;flex-direction:column;gap:14px">
+<div style="font-size:14px;color:{{ uColor }}">{{ uStatus }}</div>
+<div style="background:#fff;border:1px solid #dde2ea;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;justify-content:space-between;gap:12px"><span>This month</span><b>{{ uSpent }} of {{ uLimit }}</b></div>
+<div style="display:flex;justify-content:space-between;gap:12px"><span>Today</span><b>{{ uToday }} of {{ uDaily }}</b></div></div>
+<dc-import name="Field" label="Monthly limit ($)" type="decimal" placeholder="{{ defaultHint }}" hint="Leave empty to use the default." value="{{ uLimitText }}" on-change="{{ setLimit }}" hint-size="100%,80px"></dc-import>
+<div style="font-size:14px;color:#56627a;margin-top:-6px">Daily limit: {{ uDaily }} (5% of the month)</div>
+<div><dc-import name="SaveButton" current="{{ limitNow }}" saved="{{ limitSavedValue }}" on-save="{{ saveLimit }}" label="Save limit" hint-size="100%,56px"></dc-import></div>
+<sc-if value="{{ limitSaved }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" text="Limit saved" hint-size="100%,48px"></dc-import></sc-if>
+<div style="border-top:1px solid #e3e7ee;margin-top:4px"></div>
+<dc-import name="Button" label="Create password reset link" kind="secondary" on-press="{{ makeReset }}" hint-size="100%,52px"></dc-import>
+<sc-if value="{{ hasReset }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ShareLink" url="https://example.com/reset/R4n8TqL2wZ6b" hint-size="100%,120px"></dc-import></sc-if>
+<sc-if value="{{ uActive }}" hint-placeholder-val="{{ true }}"><dc-import name="Button" label="Suspend user" kind="dangerOutline" on-press="{{ askSuspend }}" hint-size="100%,52px"></dc-import></sc-if>
+<sc-if value="{{ uSuspended }}" hint-placeholder-val="{{ false }}"><dc-import name="Button" label="Reactivate user" kind="secondary" on-press="{{ reactivate }}" hint-size="100%,52px"></dc-import></sc-if>
+</div></sc-if>
+<sc-if value="{{ isDefault }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="Default AI limit" back-label="Back to account" on-back="{{ openAccount }}" hint-size="100%,64px"></dc-import>
+<div style="padding:8px 16px;display:flex;flex-direction:column;gap:14px">
+<p style="margin:0;font-size:15px;line-height:1.5">Used for every user who has no limit of their own. You can set one on the user’s page.</p>
+<dc-import name="Field" label="Monthly limit ($)" type="decimal" value="{{ defaultText }}" on-change="{{ setDefault }}" hint-size="100%,80px"></dc-import>
+<div style="font-size:14px;color:#56627a;margin-top:-6px">Daily limit: {{ defaultDaily }} (5% of the month)</div></div>
+<div style="flex:1"></div>
+<div style="padding:12px 16px 24px"><dc-import name="SaveButton" current="{{ defaultNow }}" saved="{{ defaultSaved }}" on-save="{{ saveDefault }}" hint-size="100%,56px"></dc-import></div></sc-if>
+<sc-if value="{{ isPrompt }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="Standard prompt" back-label="Back to account" on-back="{{ openAccount }}" hint-size="100%,64px"></dc-import>
+<div style="flex:1;min-height:0;padding:8px 16px 24px;display:flex;flex-direction:column;gap:14px">
+<p style="margin:0;font-size:15px;line-height:1.5">This is the fixed part of the prompt, used for every user. Download it, edit and test it on your computer, then upload it.</p>
+<div role="region" aria-label="Current prompt" tabindex="0" style="flex:1;min-height:0;overflow:auto;background:#fff;border:1px solid #dde2ea;border-radius:16px;padding:14px 16px;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:break-word">You are a Turkish language tutor.
+I will give you a Turkish word. For that word:
+1. Provide its English translation.
+2. Construct a Turkish example sentence using the provided word (split suffixes using dash, split words with a space Ex: araba-y-a git.). The sentence must make sense (possibly with a relative clause)
+3. Provide the English translation of that sentence.
+4. Explain the grammar of the sentence, focusing on how words and particles work.
+Add a brief explanation of: the suffixes used (don't explain plurals) and how the relative clause was built, plus add the meaning of the root of each word, when not trivial.
+Don't add further explanations. Keep it concise (max 20 sec reading time).
+
+Don't divide the explanation in bullet points.
+The response must be:
+[Translation]:
+[English]: 
+[Turkish]:
+[Rest]:
+Word: %s</div>
+<dc-import name="Button" label="Download current prompt" kind="secondary" on-press="{{ downloadPrompt }}" hint-size="100%,52px"></dc-import>
+<sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if>
+<dc-import name="Button" label="Upload new prompt" on-press="{{ askUpload }}" hint-size="100%,52px"></dc-import>
+<sc-if value="{{ hasPromptNote }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" text="{{ promptNote }}" hint-size="100%,48px"></dc-import></sc-if>
+</div></sc-if>
+<sc-if value="{{ isFeedbackList }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="Feedback" back-label="Back to account" on-back="{{ openAccount }}" hint-size="100%,64px"></dc-import>
+<div style="flex:1;min-height:0;overflow:auto;border-top:1px solid #e3e7ee">
+<sc-for list="{{ messages }}" as="m" hint-placeholder-count="3"><div style="background:#fff;border-bottom:1px solid #e3e7ee;padding:12px 16px;display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;gap:12px"><b style="font-size:16px">{{ m.who }}</b><span style="font-size:13px;color:#56627a">{{ m.when }}</span></div><p style="margin:0;font-size:15px;line-height:1.5">{{ m.text }}</p></div></sc-for>
+</div></sc-if>
+<sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="{{ deck }} settings" back-label="Back to the deck" on-back="{{ toDeck }}" hint-size="100%,64px"></dc-import>
+<div style="flex:1;min-height:0;overflow:auto;padding:4px 16px 20px;display:flex;flex-direction:column;gap:14px">
+<h2 style="margin:0;font-size:19px">AI cards</h2>
+<label style="display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:15px">Level<select value="{{ level }}" onChange="{{ set_level }}" style="box-sizing:border-box;width:100%;border-radius:12px;border:1.5px solid #c9d0dc;background:#fff;color:#14213d;font-size:16px;font-weight:400;padding:0 12px;height:48px"><option value="A1">A1</option><option value="A2">A2</option><option value="B1">B1</option><option value="B2">B2</option><option value="C1">C1</option><option value="C2">C2</option></select></label>
+<dc-import name="Field" label="Focus on" value="{{ focus }}" on-change="{{ set_focus }}" hint-size="100%,80px"></dc-import>
+<label style="display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:15px">Explanation detail<select value="{{ detail }}" onChange="{{ set_detail }}" style="box-sizing:border-box;width:100%;border-radius:12px;border:1.5px solid #c9d0dc;background:#fff;color:#14213d;font-size:16px;font-weight:400;padding:0 12px;height:48px"><option value="Short">Short</option><option value="Normal">Normal</option><option value="Detailed">Detailed</option></select></label>
+<dc-import name="Field" label="Note for the AI" type="textarea" value="{{ note }}" max="200" rows="3" hint="{{ noteCount }} of 200 characters" on-change="{{ set_note }}" hint-size="100%,80px"></dc-import>
+<h2 style="margin:0;font-size:19px;margin-top:12px">Study</h2>
+<dc-import name="SettingRow" label="New cards per day" value="{{ newPerDay }}" tip="How many cards you have never seen are shown each day." open="{{ show_newPerDay }}" on-change="{{ set_newPerDay }}" on-tip="{{ tip_newPerDay }}" hint-size="100%,48px"></dc-import>
+<dc-import name="SettingRow" label="Reviews per day" value="{{ reviews }}" tip="The most cards you repeat in one day." open="{{ show_reviews }}" on-change="{{ set_reviews }}" on-tip="{{ tip_reviews }}" hint-size="100%,48px"></dc-import>
+<details style="border-top:1px solid #e3e7ee"><summary style="min-height:48px;display:list-item;line-height:48px;font-size:15px;font-weight:700;cursor:pointer">Additional settings</summary><div style="display:flex;flex-direction:column;gap:14px;padding-top:4px">
+<dc-import name="SettingRow" label="Target retention (%)" value="{{ retention }}" tip="How often you want to remember a card when it comes back. Higher means more reviews." open="{{ show_retention }}" on-change="{{ set_retention }}" on-tip="{{ tip_retention }}" hint-size="100%,48px"></dc-import>
+<dc-import name="SettingRow" label="New card steps (minutes)" value="{{ steps }}" tip="How soon a new card comes back while you are learning it: after 1 minute, then after 10." open="{{ show_steps }}" on-change="{{ set_steps }}" on-tip="{{ tip_steps }}" hint-size="100%,48px"></dc-import>
+<dc-import name="SettingRow" label="After forgetting (minutes)" value="{{ relearn }}" tip="How soon a card comes back when you tap Again on one you had learned." open="{{ show_relearn }}" on-change="{{ set_relearn }}" on-tip="{{ tip_relearn }}" hint-size="100%,48px"></dc-import>
+<dc-import name="SettingRow" label="Longest interval (years)" value="{{ longest }}" tip="The longest a card can wait before you see it again." open="{{ show_longest }}" on-change="{{ set_longest }}" on-tip="{{ tip_longest }}" hint-size="100%,48px"></dc-import>
+</div></details>
+</div>
+<div style="padding:12px 16px 24px;border-top:1px solid #e3e7ee"><dc-import name="SaveButton" current="{{ settingsNow }}" saved="{{ settingsSaved }}" on-save="{{ saveSettings }}" hint-size="100%,56px"></dc-import></div></sc-if>
+<sc-if value="{{ isAccount }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="Account" back-label="Back to decks" on-back="{{ home }}" hint-size="100%,64px"></dc-import>
+<div style="flex:1;min-height:0;overflow:auto;padding:8px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="position:relative;display:flex;flex-direction:column;gap:2px;font-weight:700;font-size:15px"><span style="display:flex;align-items:center">New day starts at<button onClick="{{ tipDay }}" aria-label="What is New day starts at?" style="position:relative;z-index:2;flex:none;width:44px;height:44px;margin-left:-6px;background:transparent;color:#56627a;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg></button></span>
+<select aria-label="New day starts at" value="{{ dayStart }}" onChange="{{ setDayStart }}" style="box-sizing:border-box;width:100%;height:48px;border-radius:12px;border:1.5px solid #c9d0dc;background:#fff;color:#14213d;font-size:16px;font-weight:400;padding:0 12px"><option value="00:00">00:00</option><option value="01:00">01:00</option><option value="02:00">02:00</option><option value="03:00">03:00</option><option value="04:00">04:00</option><option value="05:00">05:00</option><option value="06:00">06:00</option><option value="07:00">07:00</option><option value="08:00">08:00</option><option value="09:00">09:00</option><option value="10:00">10:00</option><option value="11:00">11:00</option><option value="12:00">12:00</option><option value="13:00">13:00</option><option value="14:00">14:00</option><option value="15:00">15:00</option><option value="16:00">16:00</option><option value="17:00">17:00</option><option value="18:00">18:00</option><option value="19:00">19:00</option><option value="20:00">20:00</option><option value="21:00">21:00</option><option value="22:00">22:00</option><option value="23:00">23:00</option></select>
+<sc-if value="{{ showDay }}" hint-placeholder-val="{{ false }}"><div role="tooltip" style="position:absolute;left:0;right:0;top:44px;z-index:3;padding:10px 12px;border-radius:10px;background:#14213d;color:#fff;font-size:13px;font-weight:400;line-height:1.45">The hour when your daily new cards and reviews start again. With 04:00, studying after midnight still counts for the day before.</div></sc-if></div>
+<label style="display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:15px">App language<select value="{{ appLanguage }}" onChange="{{ setAppLanguage }}" style="box-sizing:border-box;width:100%;height:48px;border-radius:12px;border:1.5px solid #c9d0dc;background:#fff;color:#14213d;font-size:16px;font-weight:400;padding:0 12px"><option value="English">English</option><option value="Italiano">Italiano</option><option value="Deutsch">Deutsch</option><option value="Türkçe">Türkçe</option></select></label>
+<dc-import name="Button" label="Change password" kind="row" on-press="{{ askPassword }}" hint-size="100%,52px"></dc-import>
+<dc-import name="Button" label="Send feedback" kind="row" on-press="{{ askFeedback }}" hint-size="100%,52px"></dc-import>
+<dc-import name="Button" label="Log out" kind="dangerRow" on-press="{{ logout }}" hint-size="100%,52px"></dc-import>
+<h2 style="margin:8px 0 0;font-size:19px">Admin</h2>
+<dc-import name="Button" label="Users" kind="row" on-press="{{ openUsers }}" hint-size="100%,52px"></dc-import>
+<dc-import name="Button" label="Invite a user" kind="row" on-press="{{ openInvite }}" hint-size="100%,52px"></dc-import>
+<dc-import name="Button" label="Standard prompt" kind="row" on-press="{{ openPrompt }}" hint-size="100%,52px"></dc-import>
+<dc-import name="Button" label="Default AI limit" kind="row" on-press="{{ openDefault }}" hint-size="100%,52px"></dc-import>
+<dc-import name="Button" label="Feedback" kind="row" on-press="{{ openFeedbackList }}" hint-size="100%,52px"></dc-import>
+<sc-if value="{{ sent }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" text="{{ sentText }}" hint-size="100%,48px"></dc-import></sc-if>
+</div>
+<div style="padding:12px 16px 24px"><div><dc-import name="SaveButton" current="{{ accountNow }}" saved="{{ accountSaved }}" on-save="{{ saveAccount }}" hint-size="100%,56px"></dc-import></div></div></sc-if>
+<sc-if value="{{ isLogin }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:flex;flex-direction:column;justify-content:center;padding:24px;gap:16px">
+<h1 style="margin:0;font-size:30px">Log in</h1><sc-if value="{{ passwordSet }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" text="New password saved. Log in with it." hint-size="100%,48px"></dc-import></sc-if><dc-import name="Field" label="Username" initial="{{ loginName }}" autocomplete="username" hint-size="100%,80px"></dc-import><dc-import name="Field" label="Password" type="password" initial="{{ loginPassword }}" autocomplete="current-password" hint-size="100%,80px"></dc-import>
+<sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if>
+<dc-import name="Button" label="Log in" on-press="{{ home }}" hint-size="100%,52px"></dc-import><p style="margin:0;font-size:15px;line-height:1.5;color:#56627a">Forgot your password? Ask the person who invited you for a reset link.</p></div></sc-if>
+<sc-if value="{{ isInvite }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:flex;flex-direction:column;justify-content:center;padding:24px;gap:16px">
+<h1 style="margin:0;font-size:30px">Accept your invitation</h1><p style="margin:0;font-size:15px;line-height:1.5;color:#56627a">Choose how you will log in.</p><dc-import name="Field" label="Username" initial="{{ joinName }}" autocomplete="username" hint-size="100%,80px"></dc-import><dc-import name="Field" label="Password" type="password" initial="{{ joinPassword }}" autocomplete="new-password" hint-size="100%,80px"></dc-import><dc-import name="Field" label="Repeat password" type="password" initial="{{ joinPassword }}" autocomplete="new-password" hint-size="100%,80px"></dc-import>
+<sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if>
+<dc-import name="Button" label="Create account" on-press="{{ home }}" hint-size="100%,52px"></dc-import></div></sc-if>
+<sc-if value="{{ isReset }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:flex;flex-direction:column;justify-content:center;padding:24px;gap:16px">
+<h1 style="margin:0;font-size:30px">Set a new password</h1><dc-import name="Field" label="New password" type="password" initial="{{ newPassword }}" autocomplete="new-password" hint-size="100%,80px"></dc-import><dc-import name="Field" label="Repeat new password" type="password" initial="{{ repeatPassword }}" autocomplete="new-password" hint-size="100%,80px"></dc-import>
+<sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if>
+<dc-import name="Button" label="Save password" on-press="{{ resetDone }}" hint-size="100%,52px"></dc-import></div></sc-if>
+<sc-if value="{{ isDeadLink }}" hint-placeholder-val="{{ false }}"><div role="alert" style="flex:1;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center"><b style="font-size:22px;line-height:1.4">This link no longer works. Ask for a new one.</b></div></sc-if>
+<sc-if value="{{ isStudy }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="{{ deck }}" back-label="Back to the deck" on-back="{{ toDeck }}" hint-size="100%,64px"></dc-import>
+<sc-if value="{{ finished }}" hint-placeholder-val="{{ false }}"><div role="status" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center"><b style="font-size:22px">Done for today</b><p style="margin:0;font-size:16px;line-height:1.5;color:#56627a">{{ doneText }}</p></div></sc-if>
+<sc-if value="{{ studying }}" hint-placeholder-val="{{ true }}">
+<div style="flex:1;margin:0 16px;background:#fff;border:1px solid #dde2ea;border-radius:20px;padding:32px 20px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px">
+<div style="font-size:36px;font-weight:700">{{ translation }}</div>
+<sc-if value="{{ answered }}" hint-placeholder-val="{{ false }}"><div style="width:100%;border-top:1px solid #dde2ea"></div><div style="font-size:36px;font-weight:700;color:#3b36c9">{{ word }}</div><div style="align-self:stretch;text-align:left;font-size:16px;line-height:1.6;white-space:pre-line">{{ explanation }}</div></sc-if></div>
+<div style="padding:16px 16px 24px">
+<sc-if value="{{ hidden }}" hint-placeholder-val="{{ true }}"><dc-import name="Button" label="Show answer" on-press="{{ show }}" hint-size="100%,52px"></dc-import></sc-if>
+<sc-if value="{{ answered }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:8px"><button onClick="{{ rate }}" style="flex:1;min-height:60px;border-radius:12px;background:#b42318;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center"><b style="font-size:16px">Again</b><span style="font-size:13px">1 min</span></button><button onClick="{{ rate }}" style="flex:1;min-height:60px;border-radius:12px;background:#8a5200;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center"><b style="font-size:16px">Hard</b><span style="font-size:13px">6 min</span></button><button onClick="{{ rate }}" style="flex:1;min-height:60px;border-radius:12px;background:#17703b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center"><b style="font-size:16px">Good</b><span style="font-size:13px">10 min</span></button><button onClick="{{ rate }}" style="flex:1;min-height:60px;border-radius:12px;background:#1d57c2;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center"><b style="font-size:16px">Easy</b><span style="font-size:13px">4 days</span></button></div></sc-if></div></sc-if></sc-if>
+<sc-if value="{{ menu }}" hint-placeholder-val="{{ false }}"><button onClick="{{ close }}" aria-label="Close menu" style="position:absolute;inset:0;background:transparent"></button>
+<div style="position:absolute;top:60px;right:12px;width:200px;background:#fff;border:1px solid #c9d0dc;border-radius:14px;overflow:hidden;box-shadow:0 8px 24px #14213d33">
+<dc-import name="Button" label="Deck settings" kind="menu" on-press="{{ openSettings }}" hint-size="100%,52px"></dc-import><dc-import name="Button" label="Rename deck" kind="menu" on-press="{{ askRename }}" hint-size="100%,52px"></dc-import><dc-import name="Button" label="Export deck" kind="menu" on-press="{{ exportDeck }}" hint-size="100%,52px"></dc-import><dc-import name="Button" label="Delete deck" kind="dangerMenu" on-press="{{ askDeleteDeck }}" hint-size="100%,52px"></dc-import></div></sc-if>
+<sc-if value="{{ exported }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:16px;right:16px;bottom:24px"><dc-import name="Notice" text="{{ deck }} exported" kind="toast" hint-size="100%,48px"></dc-import></div></sc-if>
+<sc-if value="{{ dialogOpen }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;z-index:4;background:#14213d99;display:flex;align-items:center;justify-content:center;padding:20px"><dc-import name="Dialog" title="{{ dialog.title }}" text="{{ dialog.text }}" headline="{{ dialog.headline }}" sub="{{ dialog.sub }}" rows="{{ dialog.rows }}" fields="{{ dialog.fields }}" cancel-label="{{ dialog.cancelLabel }}" on-cancel="{{ dialog.onCancel }}" confirm-label="{{ dialog.confirmLabel }}" on-confirm="{{ dialog.onConfirm }}" danger="{{ dialog.danger }}" error="{{ dialog.error }}" hint-size="100%,260px"></dc-import></div></sc-if>
+<sc-if value="{{ tipOpen }}" hint-placeholder-val="{{ false }}"><button onClick="{{ closeTip }}" aria-label="Close explanation" style="position:absolute;inset:0;z-index:1;background:transparent"></button></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 390, "height": 844}, "start": {"editor": null, "default": "home"}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const start = this.props.start || 'home';
+const alias = { answer: 'study', limit: 'add', wordProblem: 'add', manual: 'preview', studyDone: 'study', nothingDue: 'cards', empty: 'home', loginError: 'login', suspended: 'login', loggedOut: 'login', nameTaken: 'invite', mismatch: 'reset', wrongCurrent: 'account', deckExists: 'new', emptyFields: 'preview', micBlocked: 'add', nothingHeard: 'add', aiSilent: 'add', failed: 'card', badFile: 'adminPrompt', newSubdeck: 'new', deleteParent: 'cards', subdecksOpen: 'home' };
+// Every error message, by example screen.
+const errors = {
+loginError: 'Wrong username or password.',
+suspended: 'Your account is suspended.',
+loggedOut: 'Please log in again.',
+nameTaken: 'That username is taken.',
+mismatch: 'The passwords don’t match.',
+wrongCurrent: 'Your current password is wrong.',
+deckExists: 'You already have a deck with that name.',
+emptyFields: 'Fill in all the fields.',
+micBlocked: 'Allow the microphone, or type instead.',
+nothingHeard: 'We didn’t hear anything. Try again.',
+aiSilent: 'The AI didn’t answer. Try again.',
+failed: 'Something went wrong. Try again.',
+badFile: 'This file can’t be used.'
+};
+const error = s.screen ? '' : errors[start] || '';
+const parent = s.parent === undefined ? (start === 'newSubdeck' ? 'Turkish' : '') : s.parent;
+const screen = s.screen || alias[start] || start;
+const popupNow = s.popup !== undefined ? s.popup : ({ limit: 'limit', wordProblem: 'word', nothingDue: 'nothing', wrongCurrent: 'password', deleteParent: 'deleteDeck' })[start];
+const source = s.source || (start === 'manual' || start === 'emptyFields' ? 'manual' : 'voice');
+const deckKey = s.deck || 'Turkish';
+const done = s.done || (start === 'studyDone' || start === 'nothingDue' ? { Turkish: true } : {});
+const answered = s.answered === undefined ? start === 'answer' : s.answered;
+const go = (x, more) => () => this.setState(Object.assign({ screen: x, tip: null, saved: false, editing: false, popup: null, menu: false, exported: false, recording: false, resetLink: false, limitDraft: null, resetCopied: false, limitSaved: false, promptNote: '' }, more || {}));
+const text = s.text === undefined ? (start === 'aiSilent' ? 'kitap' : '') : s.text;
+const editing = s.editing === undefined ? start === 'emptyFields' : s.editing;
+const ex = 'Masa-da-ki kitab-ı gör-dü-n mü?\nHai visto il libro sul tavolo?\nmasa (tavolo) + -da (su) + -ki (che sta). kitap diventa kitab- davanti a vocale e -ı segna l’oggetto. gör- (vedere) + -dü (passato) + -n (tu); mü fa la domanda.';
+const sample = [['kitap', 'libro'], ['masa', 'tavolo'], ['görmek', 'vedere'], ['ev', 'casa'], ['su', 'acqua'], ['araba', 'macchina']]
+.map((p, i) => ({ id: i, word: p[0], translation: p[1], explanation: i === 0 ? ex : '' }));
+const notes = s.notes || sample;
+const query = s.query || '';
+const shown = notes.filter((n) => (n.word + ' ' + n.translation).toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+const draft = s.draft || (start === 'failed' ? Object.assign({}, sample[0], { translation: 'il libro' }) : sample[0]);
+const set = (key) => (e) => this.setState({ draft: Object.assign({}, draft, { [key]: e.target.value }) });
+const gone = s.gone || {};
+const nameOf = (k) => (s.names && s.names[k]) || k;
+const fresh = 'Yeni kitab-ım çok güzel.\nIl mio libro nuovo è molto bello.\nyeni (nuovo). kitap diventa kitab- davanti a vocale, -ım (mio). çok (molto) güzel (bello).';
+const cfgSaved = Object.assign({ level: 'B1', focus: 'Suffixes and word order', detail: 'Normal', note: '', newPerDay: '20', reviews: '200', retention: '90', steps: '1, 10', relearn: '10', longest: '100' }, s.savedCfg);
+const cfg = Object.assign({}, cfgSaved, s.cfg);
+const fields = {};
+Object.keys(cfg).forEach((k) => { fields['show_' + k] = s.tip === k; fields['tip_' + k] = () => this.setState({ tip: s.tip === k ? null : k }); fields[k] = cfg[k]; fields['set_' + k] = (e) => this.setState({ cfg: Object.assign({}, cfg, { [k]: e.target.value }) }); });
+const people = s.people || [
+{ id: 'marco', name: 'Marco', seen: 'Used today', rank: 0, months: { '2026-10': 2.75, '2026-11': 3.9, '2026-12': 1.84 }, todaySpent: 0.12, limit: '5.00' },
+{ id: 'elif', name: 'Elif', seen: 'Used yesterday', rank: 1, months: { '2026-10': 1.2, '2026-11': 4.65, '2026-12': 4.1 }, todaySpent: 0, limit: '5.00' },
+{ id: 'lukas', name: 'Lukas', seen: 'Last used 8 December', rank: 6, months: { '2026-10': 0, '2026-11': 1.1, '2026-12': 0.35 }, todaySpent: 0, limit: '' },
+{ id: 'anna', name: 'Anna', seen: 'Last used 2 November', rank: 42, months: { '2026-10': 2.2, '2026-11': 0.6, '2026-12': 0 }, todaySpent: 0, limit: '5.00', suspended: true }];
+const money = (n) => '$' + (Number(n) || 0).toFixed(2);
+const u = people.find((x) => x.id === (s.userId || 'marco'));
+const fallback = s.defaultLimit ?? '1.00';
+const limitOf = (x) => x.limit || fallback;
+const limitText = typeof s.limitDraft === 'string' ? s.limitDraft : u.limit;
+const statusOf = (x) => (x.suspended ? 'Suspended' : x.seen);
+const colorOf = (x) => (x.suspended ? '#b42318' : '#56627a');
+const change = (patch, more) => this.setState(Object.assign({ people: people.map((x) => (x.id === u.id ? Object.assign({}, x, patch) : x)) }, more || {}));
+const DAY = 86400000;
+const TODAY = Date.UTC(2026, 11, 14);
+const iso = (t) => new Date(t).toISOString().slice(0, 10);
+const fmt = (t, o) => new Date(t).toLocaleDateString('en-GB', Object.assign({ timeZone: 'UTC' }, o));
+// Sample spending: each month's total spread unevenly over its days, in cents.
+const daily = (x) => {
+const out = {};
+Object.keys(x.months).forEach((key) => {
+const y = Number(key.slice(0, 4)), m = Number(key.slice(5)) - 1;
+const now = key === iso(TODAY).slice(0, 7);
+const days = now ? 13 : new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+const total = Math.round((x.months[key] - (now ? x.todaySpent : 0)) * 100);
+const weights = Array.from({ length: days }, (_, d) => (d * 7 + x.rank * 3 + m) % 5);
+const sum = weights.reduce((n, w) => n + w, 0);
+let run = 0, given = 0;
+weights.forEach((w, d) => { run += w; const c = Math.round(total * run / sum); out[iso(Date.UTC(y, m, d + 1))] = c - given; given = c; });
+});
+out[iso(TODAY)] = Math.round(x.todaySpent * 100);
+return out;
+};
+const spentIn = (x, a, b) => Object.entries(daily(x)).reduce((n, e) => (e[0] >= a && e[0] <= b ? n + e[1] : n), 0) / 100;
+const mode = s.mode || 'month';
+const offset = s.offset || 0;
+const d = new Date(TODAY);
+const bounds = () => {
+if (mode === 'day') { const t = TODAY + offset * DAY; return [t, t]; }
+if (mode === 'week') { const t = TODAY - ((d.getUTCDay() + 6) % 7) * DAY + offset * 7 * DAY; return [t, t + 6 * DAY]; }
+if (mode === 'year') { const y = d.getUTCFullYear() + offset; return [Date.UTC(y, 0, 1), Date.UTC(y, 11, 31)]; }
+return [Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offset, 1), Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offset + 1, 0)];
+};
+const edge = bounds();
+const from = s.from || '2026-12-01';
+const to = s.to || iso(TODAY);
+const range = mode === 'custom' ? [from, to] : [iso(edge[0]), iso(edge[1])];
+const long = { day: 'numeric', month: 'long', year: 'numeric' };
+const periodLabel = mode === 'day' ? fmt(edge[0], long)
+: mode === 'week' ? fmt(edge[0], { day: 'numeric', month: 'short' }) + ' – ' + fmt(edge[1], { day: 'numeric', month: 'short', year: 'numeric' })
+: mode === 'year' ? fmt(edge[0], { year: 'numeric' }) : fmt(edge[0], { month: 'long', year: 'numeric' });
+// Only the running day and month have a limit to compare with.
+const ofLimit = (x) => (offset !== 0 ? '' : mode === 'month' ? 'of ' + money(limitOf(x)) : mode === 'day' ? 'of ' + money(limitOf(x) * 0.05) : '');
+const userQuery = s.userQuery || '';
+const userFilter = s.userFilter || 'all';
+const userSort = s.userSort || 'high';
+const cost = (x) => spentIn(x, range[0], range[1]);
+const order = { high: (a, b) => cost(b) - cost(a), low: (a, b) => cost(a) - cost(b), name: (a, b) => a.name.localeCompare(b.name), seen: (a, b) => a.rank - b.rank };
+const listed = people.filter((x) => (userFilter === 'all' || (userFilter === 'suspended') === !!x.suspended) && x.name.toLocaleLowerCase().includes(userQuery.toLocaleLowerCase())).sort(order[userSort]);
+const v = Object.assign(fields, {
+periods: [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['custom', 'Custom']].map((p) => ({ label: p[1], on: mode === p[0], bg: mode === p[0] ? '#3b36c9' : '#fff', fg: mode === p[0] ? '#fff' : '#14213d', line: mode === p[0] ? '#3b36c9' : '#c9d0dc', pick: () => this.setState({ mode: p[0], offset: 0 }) })),
+stepping: mode !== 'custom', custom: mode === 'custom', periodLabel,
+earlier: () => this.setState({ offset: offset - 1 }), later: () => this.setState({ offset: Math.min(0, offset + 1) }), atLatest: offset === 0, laterFade: offset === 0 ? '0.4' : '1',
+from, to, setFrom: (e) => this.setState({ from: e.target.value, to: e.target.value > to ? e.target.value : to }), setTo: (e) => this.setState({ to: e.target.value, from: e.target.value < from ? e.target.value : from }),
+userQuery, searchUsers: (e) => this.setState({ userQuery: e.target.value }),
+userFilter, setFilter: (e) => this.setState({ userFilter: e.target.value }),
+userSort, setSort: (e) => this.setState({ userSort: e.target.value }),
+noUsers: listed.length === 0,
+isUsers: screen === 'adminUsers', isUser: screen === 'adminUser', isPrompt: screen === 'adminPrompt',
+openUsers: go('adminUsers'), openPrompt: go('adminPrompt'),
+isDefault: screen === 'adminDefault', openDefault: go('adminDefault', { defaultDraft: null }),
+defaultText: s.defaultDraft ?? s.defaultLimit ?? '1.00', setDefault: (e) => this.setState({ defaultDraft: e.target.value.replace(/[^0-9.]/g, '') }),
+defaultNow: Number(s.defaultDraft ?? s.defaultLimit ?? '1.00'), defaultSaved: Number(s.defaultLimit ?? '1.00'), defaultDaily: money((Number(s.defaultDraft ?? s.defaultLimit ?? '1.00') || 0) * 0.05),
+saveDefault: go('account', { defaultLimit: s.defaultDraft, defaultDraft: null }),
+users: listed.map((x) => ({ name: x.name, status: statusOf(x), color: colorOf(x), spent: money(cost(x)), of: ofLimit(x), open: go('adminUser', { userId: x.id }) })),
+uName: u.name, uStatus: statusOf(u), uColor: colorOf(u), uSpent: money(spentIn(u, '2026-12-01', iso(TODAY))), uToday: money(u.todaySpent), uLimit: money(limitOf(u)), uLimitText: limitText, uDaily: money((Number(limitText || fallback) || 0) * 0.05), defaultHint: 'Default: ' + money(fallback), limitNow: limitText, limitSavedValue: u.limit,
+setLimit: (e) => this.setState({ limitDraft: e.target.value.replace(/[^0-9.]/g, ''), limitSaved: false }),
+saveLimit: () => change({ limit: limitText }, { limitSaved: true, limitDraft: null }), limitSaved: !!s.limitSaved,
+hasReset: !!s.resetLink, makeReset: () => this.setState({ resetLink: true, resetCopied: false }),
+uActive: !u.suspended, uSuspended: !!u.suspended,
+popSuspend: s.popup === 'suspend', askSuspend: () => this.setState({ popup: 'suspend' }), suspend: () => change({ suspended: true }, { popup: null }), reactivate: () => change({ suspended: false }),
+popUpload: s.popup === 'upload', askUpload: () => this.setState({ popup: 'upload', promptNote: '' }), upload: () => this.setState({ popup: null, promptNote: 'New prompt uploaded' }),
+downloadPrompt: () => this.setState({ promptNote: 'Prompt downloaded' }), hasPromptNote: !!s.promptNote, promptNote: s.promptNote || '',
+error, hasError: !!error, isDeadLink: screen === 'deadLink', loginName: ['loginError', 'suspended'].includes(start) ? 'marco' : '', loginPassword: ['loginError', 'suspended'].includes(start) ? 'secret12' : '', joinName: start === 'nameTaken' ? 'marco' : '', joinPassword: start === 'nameTaken' ? 'secret12' : '', newPassword: start === 'mismatch' ? 'secret12' : '', repeatPassword: start === 'mismatch' ? 'secret1' : '', newName: start === 'deckExists' ? 'Turkish' : start === 'newSubdeck' ? 'Travel' : '', isLogin: screen === 'login', isInvite: screen === 'invite', isReset: screen === 'reset',
+logout: go('login', { passwordSet: false }), resetDone: go('login', { passwordSet: true }), passwordSet: !!s.passwordSet,
+isAdminInvite: screen === 'adminInvite', openInvite: go('adminInvite', { invited: false, copied: false }),
+noInvite: !(s.invited === undefined ? start === 'adminInvite' : s.invited), hasInvite: s.invited === undefined ? start === 'adminInvite' : s.invited,
+createInvite: () => this.setState({ screen: 'adminInvite', invited: true }),
+expiryDays: s.expiry === undefined ? '7' : s.expiry, setExpiry: (e) => this.setState({ expiry: e.target.value.replace(/\D/g, '') }),
+expiresOn: new Date(Date.now() + (parseInt(s.expiry, 10) || 7) * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), copyLink: () => { if (globalThis.navigator && navigator.clipboard) navigator.clipboard.writeText('https://example.com/invite/7Kp2mQ9xVd4T').catch(() => {}); this.setState({ copied: true }); },
+isSettings: screen === 'settings', isAccount: screen === 'account', openAccount: go('account', { sentText: '', dayStart: null, appLanguage: null }),
+dayStart: s.dayStart || s.savedDay || '04:00', setDayStart: (e) => this.setState({ dayStart: e.target.value }),
+accountNow: { day: s.dayStart || s.savedDay || '04:00', language: s.appLanguage || s.savedLanguage || 'English' }, accountSaved: { day: s.savedDay || '04:00', language: s.savedLanguage || 'English' }, saveAccount: go('home', { savedDay: s.dayStart || s.savedDay, savedLanguage: s.appLanguage || s.savedLanguage, dayStart: null, appLanguage: null }),
+appLanguage: s.appLanguage || s.savedLanguage || 'English', setAppLanguage: (e) => this.setState({ appLanguage: e.target.value }),
+showDay: s.tip === 'day', tipDay: () => this.setState({ tip: s.tip === 'day' ? null : 'day' }),
+askPassword: () => this.setState({ popup: 'password', sentText: '' }), askFeedback: () => this.setState({ popup: 'feedback', sentText: '' }),
+popPassword: s.popup === 'password', popFeedback: s.popup === 'feedback',
+changePassword: () => this.setState({ popup: null, sentText: 'Password changed' }), sendFeedback: () => this.setState({ popup: null, sentText: 'Feedback sent' }),
+sent: !!s.sentText, sentText: s.sentText || '', tipOpen: (screen === 'settings' || screen === 'account') && !!s.tip, closeTip: () => this.setState({ tip: null }), openSettings: go('settings', { cfg: null }), settingsNow: cfg, settingsSaved: cfgSaved, saveSettings: go('cards', { savedCfg: cfg }), noteCount: cfg.note.length,
+word: s.word === undefined ? 'kitap' : s.word,
+translation: s.translation === undefined ? (start === 'emptyFields' ? '' : 'libro') : s.translation,
+explanation: s.explanation === undefined ? ex : s.explanation,
+setWord: (e) => this.setState({ word: e.target.value }),
+setTranslation: (e) => this.setState({ translation: e.target.value }),
+setExplanation: (e) => this.setState({ explanation: e.target.value }),
+isHome: screen === 'home', isCards: screen === 'cards', isCard: screen === 'card',
+query, search: (e) => this.setState({ query: e.target.value }),
+cards: shown.map((n) => ({ word: n.word, translation: n.translation, open: go('card', { id: n.id, draft: Object.assign({}, n), confirm: false }) })),
+noCards: shown.length === 0,
+toDeck: go('cards'),
+cardNow: { word: draft.word, translation: draft.translation, explanation: draft.explanation }, cardSaved: (({ word, translation, explanation }) => ({ word, translation, explanation }))(notes.find((n) => n.id === draft.id) || draft),
+cardWord: draft.word, cardTranslation: draft.translation, cardExplanation: draft.explanation,
+setCardWord: set('word'), setCardTranslation: set('translation'), setCardExplanation: set('explanation'),
+regenCard: () => this.setState({ popup: 'regen', hint: '' }),
+hint: s.hint || '', setHint: (e) => this.setState({ hint: e.target.value }),
+saveCard: go('cards', { notes: notes.map((n) => (n.id === draft.id ? draft : n)) }),
+deleteCard: () => this.setState({ popup: 'delete' }),
+parent, hasParent: !!parent, noParent: !parent, setParent: (e) => this.setState({ parent: e.target.value }), parentLanguages: ({ English: 'English', German: 'German' }[parent] || 'Turkish') + ' from Italian',
+isAdd: screen === 'add', isNew: screen === 'new', newDeck: go('new', { parent: '' }),
+deck: nameOf(s.deck || 'Turkish'),
+nameTurkish: nameOf('Turkish'), nameEnglish: nameOf('English'), nameGerman: nameOf('German'),
+hasTurkish: start !== 'empty' && !gone.Turkish, hasEnglish: start !== 'empty' && !gone.English, hasGerman: start !== 'empty' && !gone.German,
+menu: !!s.menu, openMenu: () => this.setState({ menu: true, exported: false }),
+close: () => this.setState({ popup: null, menu: false }),
+noDecks: screen === 'home' && (start === 'empty' || (!!gone.Turkish && !!gone.English && !!gone.German)),
+popLimit: popupNow === 'limit', popWord: popupNow === 'word', popNothing: popupNow === 'nothing',
+recording: !!s.recording, notRecording: !s.recording, isFeedbackList: screen === 'adminFeedback', openFeedbackList: go('adminFeedback'),
+popRegen: s.popup === 'regen', popBusy: s.popup === 'busy', popResult: s.popup === 'result', popDelete: s.popup === 'delete', popRename: s.popup === 'rename', popDeleteDeck: s.popup === 'deleteDeck',
+newWord: screen === 'preview' ? (s.word === undefined ? 'kitap' : s.word) : draft.word, newTranslation: screen === 'preview' ? (s.translation === undefined ? 'libro' : s.translation) : draft.translation, newExplanation: fresh,
+runRegen: () => { this.setState({ popup: 'busy' }); setTimeout(() => { if (this.state.popup === 'busy') this.setState({ popup: 'result' }); }, 900); },
+replace: () => { if (screen === 'preview') { this.setState({ popup: null, explanation: fresh }); return; } const next = Object.assign({}, draft, { explanation: fresh }); this.setState({ popup: null, draft: next, notes: notes.map((n) => (n.id === next.id ? next : n)) }); },
+confirmDelete: go('cards', { notes: notes.filter((n) => n.id !== draft.id) }),
+askRename: () => this.setState({ menu: false, popup: 'rename', rename: nameOf(s.deck || 'Turkish') }),
+renameText: s.rename || '', setRename: (e) => this.setState({ rename: e.target.value }),
+doRename: () => this.setState({ popup: null, names: Object.assign({}, s.names, { [s.deck || 'Turkish']: (s.rename || '').trim() || nameOf(s.deck || 'Turkish') }) }),
+askDeleteDeck: () => this.setState({ menu: false, popup: 'deleteDeck' }),
+doDeleteDeck: go('home', { gone: Object.assign({}, gone, { [deckKey]: true }) }),
+exported: !!s.exported, exportDeck: () => { this.setState({ menu: false, exported: true }); setTimeout(() => this.setState({ exported: false }), 2000); },
+
+openTurkish: go('cards', { deck: 'Turkish', query: '' }), openEnglish: go('cards', { deck: 'English', query: '' }), openGerman: go('cards', { deck: 'German', query: '' }),
+addTurkish: go('add', { deck: 'Turkish', text: '' }), addEnglish: go('add', { deck: 'English', text: '' }), addGerman: go('add', { deck: 'German', text: '' }),
+manual: go('preview', { word: '', translation: '', explanation: '', editing: true, source: 'manual' }),
+generated: source !== 'manual',
+sourceLine: source === 'typed' ? 'You typed: “' + s.typed + '”' : 'Heard: “Add kitap, from the sentence Masadaki kitabı gördün mü?”',
+understood: source === 'typed' ? (s.typedTarget ? 'Word: ' + s.typedTarget + ', with your sentence as the example' : 'Word: ' + s.typed) : 'Word: kitap, with your sentence as the example',
+target: s.target || '', typeTarget: (e) => this.setState({ target: e.target.value }), isPreview: screen === 'preview', isStudy: screen === 'study',
+saved: !!s.saved, newCount: s.added ? 9 : 7, text, hasText: text.length > 0, noText: text.length === 0,
+type: (e) => this.setState({ text: e.target.value }),
+home: go('home'), listen: () => this.setState({ screen: 'add', recording: true, saved: false }),
+send: go('preview', { text: '', target: '', typed: text, typedTarget: s.target || '', source: s.recording ? 'voice' : 'typed', word: undefined, translation: undefined, explanation: undefined }),
+study: () => (done[deckKey] ? this.setState({ popup: 'nothing' }) : go('study', { answered: false })()),
+rate: () => this.setState({ screen: 'study', answered: false, done: Object.assign({}, done, { [deckKey]: true }) }),
+finished: !!done[deckKey], studying: !done[deckKey],
+doneText: 'You have finished today’s cards for ' + nameOf(deckKey) + '. More are ready after ' + (s.savedDay || '04:00') + '.', show: () => this.setState({ screen: 'study', answered: true }),
+answered, hidden: !answered,
+save: go('add', { saved: true, added: true }),
+editing, reading: !editing, editLabel: editing ? 'Done editing' : 'Edit',
+toggleEdit: () => this.setState({ editing: !editing }),
+regenLabel: s.busy ? 'Regenerating…' : 'Regenerate',
+regen: () => this.setState({ popup: 'regen', hint: '' })
+});
+const expanded = s.expanded === undefined ? start === 'subdecksOpen' : s.expanded;
+const inside = (name, counts, level) => [name, ...counts, go('cards', { deck: name, query: '' }), go('add', { deck: name, text: '' }), v.hasTurkish && !gone[name] && expanded, level];
+v.decks = [['Turkish', v.newCount, 3, 24, v.openTurkish, v.addTurkish, v.hasTurkish], inside('Verbs', [3, 1, 10], 1), inside('Food', [2, 0, 6], 1), ['English', 12, 0, 41, v.openEnglish, v.addEnglish, v.hasEnglish], ['German', 5, 1, 8, v.openGerman, v.addGerman, v.hasGerman]]
+.filter((d) => d[6]).map((d) => ({ hasChildren: !d[7] && d[4] === v.openTurkish && !(gone.Verbs && gone.Food), expanded, toggle: () => this.setState({ expanded: !expanded }), level: d[7] || 0, deckName: nameOf(d[0]), newCount: d[1], learn: d[2], due: d[3], open: d[4], add: d[5] }));
+v.messages = [{ who: 'Elif', when: '13 December', text: 'Could the deck page show which cards I find hardest?' }, { who: 'Marco', when: '11 December', text: 'The microphone did not hear me on the first try.' }, { who: 'Lukas', when: '8 December', text: 'I like that adding a word is so quick.' }];
+// Every popup: what it says and what its buttons do.
+const cancel = { cancelLabel: 'Cancel', onCancel: v.close };
+const info = (title, text, rows) => ({ title, text, rows, confirmLabel: 'OK', onConfirm: v.close });
+const ask = (title, text, confirmLabel, onConfirm, more) => Object.assign({ title, text, confirmLabel, onConfirm }, cancel, more);
+const password = (label) => ({ label, type: 'password', initial: error ? 'secret12' : '' });
+const dialogs = {
+regen: ask('Regenerate this card?', 'This uses your AI budget. Your card stays as it is until you confirm the new one.', 'Regenerate', v.runRegen, { fields: [{ label: 'Hints (optional)', type: 'textarea', value: v.hint, onChange: v.setHint, placeholder: 'For example: use a simpler sentence' }] }),
+busy: Object.assign({ title: 'Regenerating…' }, cancel),
+result: { title: 'Replace your card?', headline: v.newWord, sub: v.newTranslation, text: v.newExplanation, cancelLabel: 'Keep old', onCancel: v.close, confirmLabel: 'Replace', onConfirm: v.replace },
+delete: ask('Delete this card?', 'Both directions are deleted.', 'Delete', v.confirmDelete, { danger: true }),
+rename: ask('Rename deck', '', 'Rename', v.doRename, { fields: [{ label: 'Deck name', hideLabel: true, value: v.renameText, onChange: v.setRename }] }),
+deleteDeck: ask('Delete ' + v.deck + '?', deckKey === 'Turkish' ? 'The decks inside it (' + ['Verbs', 'Food'].filter((n) => !gone[n]).map(nameOf).join(', ') + ') and all their cards are deleted too.' : 'The deck and all its cards are deleted.', 'Delete', v.doDeleteDeck, { danger: true }),
+suspend: ask('Suspend ' + v.uName + '?', 'They can no longer use the app. Their cards and spending records are kept, and you can reactivate them.', 'Suspend', v.suspend, { danger: true }),
+upload: ask('Replace the prompt?', 'The file you choose is used for every new card, for all users.', 'Choose file', v.upload),
+limit: info('Daily AI limit reached', 'AI cards are available again tomorrow. You can still study and write cards yourself.', [{ label: 'Used today', value: '$0.25' }, { label: 'Left today', value: '$0.00' }, { label: 'Used this month', value: '$1.84' }, { label: 'Left this month', value: '$3.16' }]),
+word: info('Problem with the word', 'We could not work out “ktiapx”. Check the spelling, or say the word again.'),
+nothing: info('Nothing to study', v.doneText),
+password: ask('Change password', '', 'Change', v.changePassword, { error, fields: [password('Current password'), password('New password'), password('Repeat new password')] }),
+feedback: ask('Send feedback', '', 'Send', v.sendFeedback, { fields: [{ label: 'Your message', hideLabel: true, type: 'textarea', rows: 5, placeholder: 'A bug or an idea' }] })
+};
+v.dialogOpen = !!dialogs[popupNow];
+v.dialog = dialogs[popupNow] || {};
+return v;
+}
+}
+</script>
+</body>
+</html>
