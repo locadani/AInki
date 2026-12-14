@@ -1,7 +1,7 @@
 // Each test binary uses only some of these helpers.
 #![allow(dead_code)]
 
-use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
 
 use anki::{
     AppState, build_router,
@@ -49,6 +49,24 @@ pub async fn logged_in(pool: &PgPool, username: &str) -> Client {
     let (status, body) = client.log_in(username, PASSWORD).await;
     assert_eq!(status, 200, "{body}");
     client
+}
+
+/// Waits until this many of the database's backends wait for a lock.
+pub async fn blocked(pool: &PgPool, count: i64) {
+    for _ in 0..500 {
+        let waiting: i64 = sqlx::query_scalar(
+            "select count(*) from pg_stat_activity
+             where datname = current_database() and wait_event_type = 'Lock'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting >= count {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("nothing is waiting for a lock");
 }
 
 fn router(pool: PgPool) -> Router {

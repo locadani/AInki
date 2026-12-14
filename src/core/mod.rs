@@ -5,6 +5,7 @@ pub mod decks;
 mod error;
 pub mod languages;
 pub mod links;
+pub mod notes;
 pub mod password;
 pub mod sessions;
 mod token;

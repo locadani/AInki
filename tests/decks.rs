@@ -1,10 +1,8 @@
 mod common;
 
-use std::time::Duration;
-
 use anki::core::{Error, decks};
 use axum::http::StatusCode;
-use common::{Client, user};
+use common::{Client, blocked, user};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -436,24 +434,6 @@ async fn deleting_a_deck_deletes_everything_inside_but_keeps_history(pool: PgPoo
         assert_eq!(create(&mut a, inside("New", id)).await, gone);
     }
     made(&mut a, top("Turkish")).await;
-}
-
-/// Waits until this many of the database's backends wait for a lock.
-async fn blocked(pool: &PgPool, count: i64) {
-    for _ in 0..500 {
-        let waiting: i64 = sqlx::query_scalar(
-            "select count(*) from pg_stat_activity
-             where datname = current_database() and wait_event_type = 'Lock'",
-        )
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if waiting >= count {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    panic!("nothing is waiting for a lock");
 }
 
 #[sqlx::test]

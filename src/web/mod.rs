@@ -3,6 +3,7 @@ mod auth;
 mod decks;
 pub mod error;
 pub mod extract;
+mod notes;
 pub mod session;
 
 use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::get};
@@ -18,6 +19,7 @@ pub(crate) fn router() -> Router<AppState> {
         .merge(auth::router())
         .merge(account::router())
         .merge(decks::router())
+        .merge(notes::router())
         .fallback(not_found)
         // Applies to the routes above it, so it stays last.
         .method_not_allowed_fallback(method_not_allowed)

@@ -100,9 +100,10 @@ fn name_error(error: sqlx::Error) -> Error {
     }
 }
 
-/// Makes and deletes of one user's decks wait for each other until the end of
-/// the transaction. Otherwise a subdeck made during a delete would survive it.
-async fn lock_tree(db: &mut PgConnection, user_id: Uuid) -> Result<()> {
+/// Makes and deletes of one user's decks and notes wait for each other until
+/// the end of the transaction. Otherwise a subdeck or note made during a delete
+/// would survive it.
+pub(super) async fn lock_tree(db: &mut PgConnection, user_id: Uuid) -> Result<()> {
     sqlx::query("select from users where id = $1 for no key update")
         .bind(user_id)
         .execute(db)
@@ -123,7 +124,7 @@ pub async fn list(pool: &PgPool, user_id: Uuid) -> Result<Vec<Deck>> {
     Ok(decks)
 }
 
-async fn find(db: impl PgExecutor<'_>, user_id: Uuid, id: Uuid) -> Result<Deck> {
+pub(super) async fn find(db: impl PgExecutor<'_>, user_id: Uuid, id: Uuid) -> Result<Deck> {
     sqlx::query_as(
         "select id, parent_id, name from decks
          where id = $2 and user_id = $1 and deleted_at is null",
