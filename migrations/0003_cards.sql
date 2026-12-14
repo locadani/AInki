@@ -9,7 +9,8 @@ create table card_layouts (
     note_type_id uuid not null references note_types,
     position int not null,
     front_fields text[] not null,
-    back_fields text[] not null
+    back_fields text[] not null,
+    unique (note_type_id, position)
 );
 
 create table notes (
@@ -39,8 +40,8 @@ create table reviews (
     id uuid primary key default gen_random_uuid(),
     card_id uuid not null references cards,
     reviewed_at timestamptz not null,
-    rating smallint check (rating between 1 and 4),
-    state_before text not null
+    rating smallint not null check (rating between 1 and 4),
+    state_before text not null check (state_before in ('new', 'learning', 'review', 'relearning'))
 );
 
 with language_type as (

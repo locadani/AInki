@@ -2,7 +2,7 @@ create table ai_costs (
     id uuid primary key default gen_random_uuid(),
     user_id uuid not null references users,
     at timestamptz not null default now(),
-    kind text check (kind in ('transcription', 'new_card', 'regeneration')),
+    kind text not null check (kind in ('transcription', 'new_card', 'regeneration')),
     provider text not null,
     model text not null,
     deck_id uuid references decks,

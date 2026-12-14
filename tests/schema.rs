@@ -85,15 +85,74 @@ async fn languages_are_seeded(pool: PgPool) {
 
 #[sqlx::test]
 async fn the_language_note_type_has_two_layouts(pool: PgPool) {
-    let count: i64 = sqlx::query_scalar(
-        "select count(*) from card_layouts l
+    let layouts: Vec<(i32, Vec<String>, Vec<String>)> = sqlx::query_as(
+        "select l.position, l.front_fields, l.back_fields from card_layouts l
          join note_types t on t.id = l.note_type_id
-         where t.name = 'Language'",
+         where t.name = 'Language'
+         order by l.position",
     )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    let names = |fields: &[&str]| fields.iter().map(|f| f.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        layouts,
+        [
+            (1, names(&["Word"]), names(&["Translation", "Explanation"])),
+            (2, names(&["Translation"]), names(&["Word", "Explanation"])),
+        ]
+    );
+}
+
+#[sqlx::test]
+async fn the_schema_refuses_incomplete_or_doubled_rows(pool: PgPool) {
+    let ada = user(&pool, "ada").await;
+    let refused = [
+        "insert into links (token_hash, expires_at) values ('x', now())",
+        "insert into ai_costs (user_id, provider, model) select id, 'p', 'm' from users",
+        "insert into card_layouts (note_type_id, position, front_fields, back_fields)
+         select id, 1, '{}', '{}' from note_types where name = 'Language'",
+    ];
+    for statement in refused {
+        let result = sqlx::query(statement).execute(&pool).await;
+        assert!(
+            matches!(result, Err(sqlx::Error::Database(_))),
+            "{statement}"
+        );
+    }
+
+    // A review needs a card.
+    let top = deck(&pool, &ada, None, "Turkish").await.unwrap();
+    let card: String = sqlx::query_scalar(
+        "with note as (
+             insert into notes (deck_id, note_type_id, fields)
+             select $1::uuid, id, '{}' from note_types where name = 'Language'
+             returning id, note_type_id
+         )
+         insert into cards (note_id, layout_id)
+         select note.id, l.id from note
+         join card_layouts l on l.note_type_id = note.note_type_id and l.position = 1
+         returning id::text",
+    )
+    .bind(&top)
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(count, 2);
+
+    let review = |rating: Option<i16>, state: &'static str| {
+        sqlx::query(
+            "insert into reviews (card_id, reviewed_at, rating, state_before)
+             values ($1::uuid, now(), $2, $3)",
+        )
+        .bind(card.clone())
+        .bind(rating)
+        .bind(state)
+        .execute(&pool)
+    };
+    review(Some(3), "new").await.unwrap();
+    assert!(review(None, "new").await.is_err(), "no rating");
+    assert!(review(Some(3), "buried").await.is_err(), "unknown state");
 }
 
 #[sqlx::test]

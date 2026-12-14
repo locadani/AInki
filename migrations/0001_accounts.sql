@@ -17,7 +17,7 @@ create unique index users_username on users (lower(username));
 -- Single-use links for invites and password resets.
 create table links (
     token_hash bytea primary key,
-    kind text check (kind in ('invite', 'reset')),
+    kind text not null check (kind in ('invite', 'reset')),
     user_id uuid references users,
     expires_at timestamptz not null,
     used_at timestamptz
