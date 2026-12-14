@@ -1,6 +1,10 @@
+mod account;
+mod auth;
 pub mod error;
+pub mod extract;
+pub mod session;
 
-use axum::{Json, Router, routing::get};
+use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::get};
 use serde_json::{Value, json};
 
 use crate::{AppState, core};
@@ -10,7 +14,11 @@ use error::ApiError;
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health))
+        .merge(auth::router())
+        .merge(account::router())
         .fallback(not_found)
+        // Applies to the routes above it, so it stays last.
+        .method_not_allowed_fallback(method_not_allowed)
 }
 
 async fn health() -> Json<Value> {
@@ -19,4 +27,12 @@ async fn health() -> Json<Value> {
 
 pub(crate) async fn not_found() -> ApiError {
     core::Error::NotFound.into()
+}
+
+/// The app never uses a wrong method, so this has no message of its own.
+async fn method_not_allowed() -> impl IntoResponse {
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        Json(json!({"error": "failed"})),
+    )
 }

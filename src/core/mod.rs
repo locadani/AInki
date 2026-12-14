@@ -2,5 +2,10 @@
 
 pub mod db;
 mod error;
+pub mod links;
+pub mod password;
+pub mod sessions;
+mod token;
+pub mod users;
 
 pub use error::{Error, Result};

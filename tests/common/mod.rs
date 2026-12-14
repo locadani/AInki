@@ -3,15 +3,66 @@
 
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
-use anki::{AppState, build_router, config::Config};
+use anki::{
+    AppState, build_router,
+    config::Config,
+    core::{links, users},
+};
 use axum::{
     Router,
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
+    response::Response,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
+use uuid::Uuid;
+
+/// The password of every account these helpers make.
+pub const PASSWORD: &str = "password123";
+
+/// A logged-in ordinary user.
+pub async fn user(pool: &PgPool, username: &str) -> (Client, Uuid) {
+    let token = links::create(pool, links::LinkKind::Invite, None, 1)
+        .await
+        .unwrap();
+    let account = links::NewAccount {
+        username: username.to_string(),
+        password: PASSWORD.to_string(),
+        app_language: "en".to_string(),
+        time_zone: "UTC".to_string(),
+    };
+    let id = links::accept_invite(pool, &token, account).await.unwrap();
+    (logged_in(pool, username).await, id)
+}
+
+/// A logged-in admin, named `admin`.
+pub async fn admin(pool: &PgPool) -> (Client, Uuid) {
+    let id = users::create_admin(pool, "admin", PASSWORD).await.unwrap();
+    (logged_in(pool, "admin").await, id)
+}
+
+/// A new browser that has just logged in.
+pub async fn logged_in(pool: &PgPool, username: &str) -> Client {
+    let mut client = Client::new(pool.clone());
+    let (status, body) = client.log_in(username, PASSWORD).await;
+    assert_eq!(status, 200, "{body}");
+    client
+}
+
+fn router(pool: PgPool) -> Router {
+    let config = Config {
+        database_url: String::new(),
+        bind: String::new(),
+        cookie_secure: false,
+        app_dir: PathBuf::from("app/build"),
+    };
+    build_router(AppState {
+        pool,
+        config: Arc::new(config),
+    })
+}
 
 /// Calls the app without a network socket and keeps cookies, like a browser.
 pub struct Client {
@@ -21,19 +72,24 @@ pub struct Client {
 
 impl Client {
     pub fn new(pool: PgPool) -> Self {
-        let config = Config {
-            database_url: String::new(),
-            bind: String::new(),
-            cookie_secure: false,
-            app_dir: PathBuf::from("app/build"),
-        };
         Client {
-            router: build_router(AppState {
-                pool,
-                config: Arc::new(config),
-            }),
+            router: router(pool),
             cookies: BTreeMap::new(),
         }
+    }
+
+    /// Restarts the server; the browser keeps its cookies.
+    pub fn restart(&mut self, pool: PgPool) {
+        self.router = router(pool);
+    }
+
+    pub fn cookie(&self, name: &str) -> Option<&str> {
+        self.cookies.get(name).map(String::as_str)
+    }
+
+    pub async fn log_in(&mut self, username: &str, password: &str) -> (StatusCode, Value) {
+        let body = json!({"username": username, "password": password, "time_zone": "UTC"});
+        self.post("/api/login", body).await
     }
 
     pub async fn get(&mut self, path: &str) -> (StatusCode, Value) {
@@ -62,6 +118,30 @@ impl Client {
         path: &str,
         json: Option<Value>,
     ) -> (StatusCode, Value) {
+        let body = json.map(|json| json.to_string());
+        let content_type = body.is_some().then_some("application/json");
+        let response = self
+            .send_raw(method, path, content_type, body.unwrap_or_default())
+            .await;
+
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let value = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).expect("response body is not JSON")
+        };
+        (status, value)
+    }
+
+    /// For requests a well-behaved app would not send, and to read headers.
+    pub async fn send_raw(
+        &mut self,
+        method: Method,
+        path: &str,
+        content_type: Option<&str>,
+        body: String,
+    ) -> Response {
         let mut request = Request::builder().method(method).uri(path);
         if !self.cookies.is_empty() {
             let pairs: Vec<String> = self
@@ -71,18 +151,14 @@ impl Client {
                 .collect();
             request = request.header(header::COOKIE, pairs.join("; "));
         }
-        let body = match json {
-            Some(json) => {
-                request = request.header(header::CONTENT_TYPE, "application/json");
-                Body::from(json.to_string())
-            }
-            None => Body::empty(),
-        };
+        if let Some(content_type) = content_type {
+            request = request.header(header::CONTENT_TYPE, content_type);
+        }
 
         let response = self
             .router
             .clone()
-            .oneshot(request.body(body).unwrap())
+            .oneshot(request.body(Body::from(body)).unwrap())
             .await
             .unwrap();
 
@@ -96,14 +172,6 @@ impl Client {
                 self.cookies.insert(name.to_string(), value.to_string());
             }
         }
-
-        let status = response.status();
-        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let value = if bytes.is_empty() {
-            Value::Null
-        } else {
-            serde_json::from_slice(&bytes).expect("response body is not JSON")
-        };
-        (status, value)
+        response
     }
 }
