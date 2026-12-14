@@ -50,8 +50,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn ai_service(config: &Config, pool: PgPool) -> core::Result<AiService> {
     let prices = Prices::load(&config.prices_file)?;
     match config.ai_provider {
-        // No real provider yet: nothing is called, and nothing is paid.
-        AiProvider::OpenAi => AiService::new(pool, None, None, prices),
+        AiProvider::OpenAi => AiService::openai(pool, &config.openai, prices),
         AiProvider::Fake => {
             let fake = Arc::new(Fake::new());
             AiService::new(pool, Some(fake.clone()), Some(fake), prices)

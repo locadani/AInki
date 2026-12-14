@@ -9,6 +9,7 @@ pub mod limits;
 pub mod links;
 pub mod notes;
 pub mod password;
+pub mod prompts;
 pub mod scheduler;
 pub mod sessions;
 pub mod study;

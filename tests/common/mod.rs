@@ -90,6 +90,7 @@ pub fn state(pool: PgPool, app_dir: PathBuf) -> AppState {
         app_dir,
         ai_provider: AiProvider::OpenAi,
         prices_file: PathBuf::from("config/prices.toml"),
+        openai: Default::default(),
     };
     // No request calls the AI yet.
     let prices = Prices::load(&config.prices_file).unwrap();

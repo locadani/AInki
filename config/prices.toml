@@ -9,6 +9,27 @@
 # of its calls can cost is counted from the tokens. A speech model needs
 # `max_per_call` and either `per_minute` or both token prices, whichever its
 # provider reports.
+#
+# A model of OpenAI is named in AI_TEXT_MODEL or AI_SPEECH_MODEL (see
+# .env.example) and needs an entry here, with the standard prices of
+# https://developers.openai.com/api/docs/pricing. Where a model has more than one
+# input price, give the highest: some models charge more for input they cache,
+# and for audio than for text.
+#
+# `max_per_call` is recorded for a transcription with no answer, so set it to
+# what the longest recording the app accepts (10 MB) can cost.
+#
+# [[price]]
+# provider = "openai"
+# model = "the name in AI_TEXT_MODEL"
+# input_per_million = ...
+# output_per_million = ...
+#
+# [[price]]
+# provider = "openai"
+# model = "the name in AI_SPEECH_MODEL"
+# per_minute = ...   # or both token prices, if the model is billed by tokens
+# max_per_call = ...
 
 # The fake provider of the tests. Made-up prices: nothing is paid.
 [[price]]

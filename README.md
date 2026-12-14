@@ -38,6 +38,7 @@ src/
 app/             # The web app (SvelteKit), built to static files that the server serves
 migrations/      # SQL migrations, applied automatically on startup
 config/          # The price list of the AI models
+prompts/         # The standard prompt for AI cards
 tests/           # API tests against a real PostgreSQL
 ```
 
@@ -67,8 +68,19 @@ On startup, the app applies the migrations and listens on <http://localhost:3500
 | `BIND` | `0.0.0.0:3500` | Address to listen on |
 | `COOKIE_SECURE` | `true` | `false` for plain HTTP on your own machine |
 | `APP_DIR` | `app/build` | Built web app |
-| `AI_PROVIDER` | `openai` | `fake` for made-up answers in tests. There is no OpenAI provider yet, so with `openai` AI calls get no answer |
-| `PRICES_FILE` | `config/prices.toml` | What each AI model costs |
+| `AI_PROVIDER` | `openai` | `fake` for made-up answers in tests |
+| `OPENAI_API_KEY` | none | Without it AI calls get no answer and cost nothing |
+| `AI_TEXT_MODEL` | none | The OpenAI model that writes cards |
+| `AI_SPEECH_MODEL` | none | The OpenAI model that writes down spoken requests |
+| `PRICES_FILE` | `config/prices.toml` | What each AI model costs. Every model in use needs a price |
+
+To try a prompt on a list of words with your own key (each word is paid, and nothing is recorded):
+
+```sh
+cargo run --bin try_prompt -- prompts/standard.txt words.txt --learning de --starting it
+```
+
+`words.txt` has a word or a sentence on each line; the word wanted from a sentence can follow after a tab.
 
 `cargo test` needs the database running too. The web app's tests are `npm --prefix app test`.
 

@@ -8,8 +8,8 @@ use anki::{
     core::{
         Error,
         ai::{
-            AiError, AiService, Kind, Meta, ModelId, Prices, Reply, SpeechModel, TextModel, Usage,
-            fake::Fake,
+            AiError, AiService, Kind, Meta, ModelId, OpenAiSettings, Prices, Reply, SpeechModel,
+            TextModel, Usage, fake::Fake,
         },
         limits::{self, Period},
     },
@@ -538,6 +538,102 @@ async fn without_a_provider_the_ai_is_silent_and_nothing_is_recorded(pool: PgPoo
     assert!(matches!(ask(&ai, user).await, Err(Error::AiSilent)));
     assert!(matches!(hear(&ai, user).await, Err(Error::AiSilent)));
     assert!(rows(&pool, user).await.is_empty());
+}
+
+fn openai_settings(vars: &[(&str, &str)]) -> OpenAiSettings {
+    OpenAiSettings::from_vars(|name| {
+        vars.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.to_string())
+    })
+}
+
+const OPENAI_PRICES: &str = r#"
+[[price]]
+provider = "openai"
+model = "some-text"
+input_per_million = 1.0
+output_per_million = 4.0
+
+[[price]]
+provider = "openai"
+model = "some-speech"
+per_minute = 0.006
+max_per_call = 0.05
+"#;
+
+/// Nothing here reaches the provider: the calls below have no key or no model.
+#[sqlx::test]
+async fn openai_without_a_key_or_a_model_is_silent_and_costs_nothing(pool: PgPool) {
+    let (_, user) = common::user(&pool, "ada").await;
+    let models = [
+        ("AI_TEXT_MODEL", "some-text"),
+        ("AI_SPEECH_MODEL", "some-speech"),
+    ];
+    for vars in [
+        &models[..],
+        &[("OPENAI_API_KEY", "sk-test")],
+        // As the example file has them, before they are filled in.
+        &[
+            ("OPENAI_API_KEY", ""),
+            ("AI_TEXT_MODEL", ""),
+            ("AI_SPEECH_MODEL", ""),
+        ],
+    ] {
+        let settings = openai_settings(vars);
+        let ai = AiService::openai(pool.clone(), &settings, prices(OPENAI_PRICES)).unwrap();
+
+        assert!(matches!(ask(&ai, user).await, Err(Error::AiSilent)));
+        assert!(matches!(hear(&ai, user).await, Err(Error::AiSilent)));
+    }
+    assert!(rows(&pool, user).await.is_empty());
+}
+
+#[sqlx::test]
+async fn an_openai_model_without_a_price_stops_the_start(pool: PgPool) {
+    for (variable, name) in [("AI_TEXT_MODEL", "text"), ("AI_SPEECH_MODEL", "speech")] {
+        let model = format!("unpriced-{name}");
+        let settings = openai_settings(&[("OPENAI_API_KEY", "sk-test"), (variable, &model)]);
+
+        let result = AiService::openai(pool.clone(), &settings, prices(OPENAI_PRICES));
+
+        let why = result.map(|_| ()).unwrap_err().to_string();
+        assert!(why.contains(&model), "{why}");
+    }
+    let settings = openai_settings(&[
+        ("OPENAI_API_KEY", "sk-test"),
+        ("AI_TEXT_MODEL", "some-text"),
+        ("AI_SPEECH_MODEL", "some-speech"),
+    ]);
+    assert!(AiService::openai(pool, &settings, prices(OPENAI_PRICES)).is_ok());
+}
+
+#[test]
+fn the_key_is_never_printed() {
+    let settings = openai_settings(&[("OPENAI_API_KEY", "sk-test-secret")]);
+
+    assert!(!format!("{settings:?}").contains("secret"));
+}
+
+/// `try_text` calls a model without a limit check or a record. It is for the
+/// owner's own tool, and nothing the server runs may use it.
+#[test]
+fn only_the_owners_tool_calls_a_model_without_the_limits() {
+    let mut folders = vec![std::path::PathBuf::from("src")];
+    let mut users = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if std::fs::read_to_string(&path).unwrap().contains("try_text") {
+                users.push(path.display().to_string());
+            }
+        }
+    }
+    users.sort();
+
+    assert_eq!(users, ["src/bin/try_prompt.rs", "src/core/ai/mod.rs"]);
 }
 
 #[sqlx::test]

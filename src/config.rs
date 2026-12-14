@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use crate::core::ai::OpenAiSettings;
+
 /// Server settings, read from the environment.
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -9,6 +11,7 @@ pub struct Config {
     pub app_dir: PathBuf,
     pub ai_provider: AiProvider,
     pub prices_file: PathBuf,
+    pub openai: OpenAiSettings,
 }
 
 /// Who answers the AI calls.
@@ -43,6 +46,7 @@ impl Config {
             prices_file: var("PRICES_FILE")
                 .unwrap_or_else(|| "config/prices.toml".to_string())
                 .into(),
+            openai: OpenAiSettings::from_vars(&var),
         }
     }
 }
@@ -68,6 +72,9 @@ mod tests {
         assert_eq!(config.app_dir, PathBuf::from("app/build"));
         assert_eq!(config.ai_provider, AiProvider::OpenAi);
         assert_eq!(config.prices_file, PathBuf::from("config/prices.toml"));
+        assert!(config.openai.api_key.is_none());
+        assert!(config.openai.text_model.is_none());
+        assert!(config.openai.speech_model.is_none());
     }
 
     #[test]
@@ -79,7 +86,13 @@ mod tests {
             ("APP_DIR", "/srv/app"),
             ("AI_PROVIDER", "fake"),
             ("PRICES_FILE", "/srv/prices.toml"),
+            ("OPENAI_API_KEY", "sk-test"),
+            ("AI_TEXT_MODEL", "some-text"),
+            ("AI_SPEECH_MODEL", "some-speech"),
         ]);
+        assert!(config.openai.api_key.is_some());
+        assert_eq!(config.openai.text_model.as_deref(), Some("some-text"));
+        assert_eq!(config.openai.speech_model.as_deref(), Some("some-speech"));
         assert_eq!(config.bind, "127.0.0.1:8080");
         assert!(!config.cookie_secure);
         assert_eq!(config.app_dir, PathBuf::from("/srv/app"));
