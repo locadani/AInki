@@ -11,7 +11,7 @@
 	import { language } from '#lib/i18n/language.svelte.ts';
 	import { once } from '#lib/once.ts';
 	import { repeatProblem } from '#lib/password.ts';
-	import { loadMe } from '#lib/session.svelte.ts';
+	import { forget, loadMe } from '#lib/session.svelte.ts';
 
 	const token = $derived(page.params.token ?? '');
 
@@ -30,7 +30,11 @@
 				app_language: language.code,
 				time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone
 			});
-			await loadMe();
+			// The account is made and logged in: whoever was here before is not.
+			forget();
+			// A retry would only find the link used. If loading fails, the
+			// layout says so at `/`.
+			await loadMe().catch(() => {});
 			await goto('/');
 		} catch (caught) {
 			failure = caught instanceof ApiError ? caught.code : 'failed';

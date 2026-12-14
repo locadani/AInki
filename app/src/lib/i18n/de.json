@@ -21,7 +21,7 @@
 	"error.empty_fields": "Fülle alle Felder aus.",
 	"error.password_too_short": "Verwende mindestens 8 Zeichen.",
 	"error.mic_blocked": "Erlaube das Mikrofon oder tippe stattdessen.",
-	"error.nothing_heard": "Wir haben nichts gehört. Versuche es noch einmal.",
+	"error.nothing_heard": "Wir haben dich nicht gut gehört. Versuche es noch einmal.",
 	"error.ai_silent": "Die KI hat nicht geantwortet. Versuche es noch einmal.",
 	"error.failed": "Etwas ist schiefgelaufen. Versuche es noch einmal.",
 	"error.bad_prompt_file": "Diese Datei kann nicht verwendet werden.",

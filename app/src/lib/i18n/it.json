@@ -21,7 +21,7 @@
 	"error.empty_fields": "Compila tutti i campi.",
 	"error.password_too_short": "Usa almeno 8 caratteri.",
 	"error.mic_blocked": "Consenti il microfono, oppure scrivi.",
-	"error.nothing_heard": "Non abbiamo sentito niente. Riprova.",
+	"error.nothing_heard": "Non abbiamo sentito bene. Riprova.",
 	"error.ai_silent": "L'IA non ha risposto. Riprova.",
 	"error.failed": "Qualcosa è andato storto. Riprova.",
 	"error.bad_prompt_file": "Questo file non si può usare.",

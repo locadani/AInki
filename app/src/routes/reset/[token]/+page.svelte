@@ -10,7 +10,7 @@
 	import { errorText, t } from '#lib/i18n/index.ts';
 	import { once } from '#lib/once.ts';
 	import { repeatProblem } from '#lib/password.ts';
-	import { forget, session } from '#lib/session.svelte.ts';
+	import { loadMe, session } from '#lib/session.svelte.ts';
 
 	const token = $derived(page.params.token ?? '');
 
@@ -23,8 +23,9 @@
 		if (failure) return;
 		try {
 			await api('POST', `/api/links/${encodeURIComponent(token)}/reset`, { password });
-			// The server has ended this user's sessions, here too.
-			forget();
+			// The server has ended the sessions of the link's user, who need not be
+			// the one logged in here: ask who still is.
+			await loadMe().catch(() => {});
 			session.notice = 'password_saved';
 			await goto('/login');
 		} catch (caught) {

@@ -52,3 +52,6 @@ app/build
 app/.svelte-kit
 app/test-results
 app/playwright-report
+
+# macOS
+.DS_Store

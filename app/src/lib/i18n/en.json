@@ -21,7 +21,7 @@
 	"error.empty_fields": "Fill in all the fields.",
 	"error.password_too_short": "Use at least 8 characters.",
 	"error.mic_blocked": "Allow the microphone, or type instead.",
-	"error.nothing_heard": "We didn't hear anything. Try again.",
+	"error.nothing_heard": "We didn't hear you well. Try again.",
 	"error.ai_silent": "The AI didn't answer. Try again.",
 	"error.failed": "Something went wrong. Try again.",
 	"error.bad_prompt_file": "This file can't be used.",

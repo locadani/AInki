@@ -287,7 +287,7 @@ the screen. Popups stay only for the AI limit and the problem with the word.
 | Deck name already used (new, rename) | You already have a deck with that name. |
 | Something left empty | Fill in all the fields. |
 | Microphone blocked | Allow the microphone, or type instead. |
-| Nothing heard | We didn't hear anything. Try again. |
+| Nothing heard | We didn't hear you well. Try again. |
 | AI does not answer | The AI didn't answer. Try again. |
 | No connection, or the app fails | Something went wrong. Try again. |
 | Bad prompt file | This file can't be used. |

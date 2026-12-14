@@ -253,6 +253,40 @@ test('a reset link sets the password without logging in', async ({ page }) => {
 	await expect(heading(page, 'Decks')).toBeVisible();
 });
 
+test("a reset of someone else's password leaves this user logged in", async ({ page }) => {
+	const other = await join(page);
+	await logOut(page);
+	const username = await join(page);
+	sql(`update users set app_language = 'it' where username = '${username}'`);
+
+	await page.goto(link('reset', other));
+	await field(page, 'Nuova password').fill('password456');
+	await field(page, 'Ripeti la nuova password').fill('password456');
+	await button(page, 'Salva password').click();
+
+	// The app still knows who is logged in, and so keeps their language.
+	await expect(page).toHaveURL('/login');
+	await expect(page.getByRole('status')).toHaveText('Nuova password salvata. Usala per accedere.');
+	await expect(heading(page, 'Accedi')).toBeVisible();
+	await page.goto('/');
+	await expect(heading(page, 'Mazzi')).toBeVisible();
+});
+
+test('an account made whose loading fails is not an error of the form', async ({ page }) => {
+	// Someone else is logged in here: their screens must not show instead.
+	await join(page);
+	await page.goto(link('invite'));
+	await field(page, 'Username').fill(newName());
+	await field(page, 'Password').fill(PASSWORD);
+	await field(page, 'Repeat password').fill(PASSWORD);
+	await page.route('**/api/me', (route) => route.abort());
+
+	await button(page, 'Create account').click();
+
+	await expect(page).toHaveURL('/');
+	await expect(page.locator('main')).toHaveText('Something went wrong. Try again.');
+});
+
 test('a link that does not work shows only that', async ({ page }) => {
 	const username = await join(page);
 	const used = link('reset', username);
@@ -270,11 +304,13 @@ test('a link that does not work shows only that', async ({ page }) => {
 });
 
 test('a link used while its screen was open shows only that', async ({ page }) => {
-	await page.goto(link('invite'));
+	const invite = link('invite');
+	await page.goto(invite);
 	await field(page, 'Username').fill(newName());
 	await field(page, 'Password').fill(PASSWORD);
 	await field(page, 'Repeat password').fill(PASSWORD);
-	sql('update links set used_at = now() where used_at is null');
+	const token = invite.split('/').pop();
+	sql(`update links set used_at = now() where token_hash = sha256('${token}'::bytea)`);
 
 	await button(page, 'Create account').click();
 
