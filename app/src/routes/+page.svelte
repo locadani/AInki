@@ -101,6 +101,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		/* "New deck" takes all the width it can get. */
+		flex: none;
 		width: 44px;
 		height: 44px;
 		border-radius: 12px;

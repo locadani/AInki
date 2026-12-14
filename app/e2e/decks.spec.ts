@@ -240,3 +240,71 @@ test('a deck that cannot be loaded says that something went wrong', async ({ pag
 	await page.goto('/decks/00000000-0000-0000-0000-000000000000');
 	await expect(alert(page)).toHaveText('Something went wrong. Try again.');
 });
+
+test('the account button is as large as in the mockup', async ({ page }) => {
+	await join(page);
+	const box = await button(page, 'Account').boundingBox();
+	expect(box).toMatchObject({ width: 44, height: 44 });
+});
+
+test('new card steps are split on commas and spaces only', async ({ page }) => {
+	await join(page);
+	await create(page, 'Turkish');
+	await row(page, 'Turkish').click();
+	await openMenu(page, 'Deck settings');
+	await page.getByText('Additional settings').click();
+	const steps = field(page, 'New card steps (minutes)');
+
+	await steps.fill('1m, 10');
+	await button(page, 'Save').click();
+	await expect(alert(page)).toHaveText(EMPTY);
+	await steps.fill(' , ');
+	await button(page, 'Save').click();
+	await expect(alert(page)).toHaveText(EMPTY);
+
+	// A part with a point is one number, cut to a whole one like in the other fields.
+	await steps.fill('1.5,  10 20,');
+	await button(page, 'Save').click();
+	await expect(heading(page, 'Turkish')).toBeVisible();
+	await openMenu(page, 'Deck settings');
+	await page.getByText('Additional settings').click();
+	await expect(steps).toHaveValue('1, 10, 20');
+});
+
+test('going back after deleting a deck does not return to it', async ({ page }) => {
+	await join(page);
+	await create(page, 'Turkish');
+	await row(page, 'Turkish').click();
+	await openMenu(page, 'Delete deck');
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.getByText('No decks yet')).toBeVisible();
+
+	await page.goBack();
+	await expect(heading(page, 'Decks')).toBeVisible();
+	await expect(page).toHaveURL('/');
+});
+
+test('a deck is called what was sent, whatever is typed while it is sent', async ({ page }) => {
+	await join(page);
+	await create(page, 'Turkish');
+	await row(page, 'Turkish').click();
+	await openMenu(page, 'Rename deck');
+	const dialog = page.getByRole('dialog', { name: 'Rename deck' });
+
+	// Holds the request back until the field has changed.
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/api/decks/*', async (route) => {
+		if (route.request().method() === 'PATCH') await held;
+		await route.continue();
+	});
+	await dialog.getByLabel('Deck name').fill('Verbs');
+	const sent = page.waitForRequest((request) => request.method() === 'PATCH');
+	await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
+	await sent;
+	await dialog.getByLabel('Deck name').fill('Nouns');
+	release();
+
+	await expect(dialog).toHaveCount(0);
+	await expect(heading(page, 'Verbs')).toBeVisible();
+});

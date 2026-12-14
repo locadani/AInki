@@ -56,9 +56,11 @@
 		const form = renaming;
 		if (!form || !deck) return;
 		form.failure = '';
+		// The field can still be typed in while the name is on its way.
+		const name = form.name;
 		try {
-			await api('PATCH', url, { name: form.name });
-			deck.name = form.name.trim();
+			await api('PATCH', url, { name });
+			deck.name = name.trim();
 			// Not after "Cancel", which may have opened the popup anew.
 			if (renaming === form) renaming = null;
 		} catch (caught) {
@@ -72,7 +74,8 @@
 		form.failure = '';
 		try {
 			await api('DELETE', url);
-			await goto('/');
+			// "Back" must not return to the deck that is gone.
+			await goto('/', { replaceState: true });
 		} catch (caught) {
 			form.failure = code(caught);
 		}

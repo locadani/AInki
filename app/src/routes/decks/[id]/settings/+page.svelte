@@ -97,15 +97,18 @@
 			relearning_step: number(form.relearn),
 			max_interval_years: number(form.longest)
 		};
-		const steps = form.steps.split(/\D+/).filter(Boolean);
-		if (!steps.length || Object.values(numbers).includes(undefined)) {
+		const steps = form.steps
+			.split(/[\s,]+/)
+			.filter(Boolean)
+			.map(number);
+		if (!steps.length || [...Object.values(numbers), ...steps].includes(undefined)) {
 			failure = 'empty_fields';
 			return;
 		}
 		try {
 			await api('PUT', `${url}/settings`, {
 				...numbers,
-				learning_steps: steps.map((step) => number(step)),
+				learning_steps: steps,
 				level: form.level,
 				focus: form.focus,
 				detail: form.detail,
