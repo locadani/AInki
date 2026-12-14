@@ -1,53 +1,23 @@
 import { expect, test, type Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+
+import {
+	PASSWORD,
+	alert,
+	button,
+	field,
+	heading,
+	join,
+	link,
+	newName,
+	sql
+} from './helpers';
 
 const DEAD_LINK = 'This link no longer works. Ask for a new one.';
-const PASSWORD = 'password123';
-
-/** Runs SQL on the database of the tests and returns what it prints. */
-function sql(statement: string): string {
-	return execFileSync(
-		'docker',
-		['compose', 'exec', '-T', 'db', 'psql', '-U', 'anki', '-d', 'anki_e2e', '-tAc', statement],
-		{ encoding: 'utf8' }
-	).trim();
-}
-
-/** A working link, as the admin will make them. No screen makes one yet. */
-function link(kind: 'invite' | 'reset', username?: string): string {
-	const token = randomUUID();
-	const user = username ? `(select id from users where username = '${username}')` : 'null';
-	sql(
-		`insert into links (token_hash, kind, user_id, expires_at)
-		 values (sha256('${token}'::bytea), '${kind}', ${user}, now() + interval '1 day')`
-	);
-	return `/${kind}/${token}`;
-}
-
-const newName = () => `user-${randomUUID().slice(0, 8)}`;
-
-const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
-const alert = (page: Page) => page.getByRole('alert');
 
 async function logIn(page: Page, username: string, password = PASSWORD) {
 	await field(page, 'Username').fill(username);
 	await field(page, 'Password').fill(password);
 	await button(page, 'Log in').click();
-}
-
-/** A new account, left logged in on the decks screen. */
-async function join(page: Page): Promise<string> {
-	const username = newName();
-	await page.goto(link('invite'));
-	await field(page, 'Username').fill(username);
-	await field(page, 'Password').fill(PASSWORD);
-	await field(page, 'Repeat password').fill(PASSWORD);
-	await button(page, 'Create account').click();
-	await expect(heading(page, 'Decks')).toBeVisible();
-	return username;
 }
 
 async function openAccount(page: Page) {

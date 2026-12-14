@@ -37,7 +37,9 @@
 	}
 
 	h1 {
+		min-width: 0;
 		margin: 0;
+		overflow-wrap: anywhere;
 		font-size: 20px;
 	}
 

@@ -94,6 +94,7 @@
 
 	h2 {
 		margin: 0;
+		overflow-wrap: anywhere;
 		font-size: 20px;
 	}
 

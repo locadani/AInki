@@ -1,16 +1,81 @@
-<!-- The decks. So far only the header, with the way to the account. -->
+<!-- The decks. -->
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { api } from '#lib/api.ts';
+	import Button from '#lib/components/Button.svelte';
+	import DeckRow from '#lib/components/DeckRow.svelte';
+	import Failed from '#lib/components/Failed.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { rows, tree, type Deck } from '#lib/decks.ts';
 	import { t } from '#lib/i18n/index.ts';
+
+	/** Which decks show those inside them: only how the list looks on this device. */
+	const OPEN = 'open_decks';
+
+	function storedOpen(): string[] {
+		try {
+			const ids: unknown = JSON.parse(localStorage.getItem(OPEN) ?? '[]');
+			return Array.isArray(ids) ? ids : [];
+		} catch {
+			return [];
+		}
+	}
+
+	let decks = $state<Deck[]>();
+	let failed = $state(false);
+	let open = $state(storedOpen());
+
+	onMount(async () => {
+		try {
+			decks = await api<Deck[]>('GET', '/api/decks');
+		} catch {
+			failed = true;
+		}
+	});
+
+	function toggle(id: string) {
+		open = open.includes(id) ? open.filter((other) => other !== id) : [...open, id];
+		localStorage.setItem(OPEN, JSON.stringify(open));
+	}
+
+	const newDeck = () => goto('/decks/new');
 </script>
 
 <header>
 	<h1>{t('decks')}</h1>
-	<button type="button" aria-label={t('account')} onclick={() => goto('/account')}>
-		<Icon name="circle-user" size={26} />
-	</button>
+	<div>
+		<Button label={t('new_deck')} kind="link" onpress={newDeck} />
+		<button type="button" aria-label={t('account')} onclick={() => goto('/account')}>
+			<Icon name="circle-user" size={26} />
+		</button>
+	</div>
 </header>
+
+{#if failed}
+	<Failed />
+{:else if decks?.length === 0}
+	<div class="empty">
+		<b>{t('no_decks')}</b>
+		<p>{t('no_decks_text')}</p>
+		<div><Button label={t('new_deck')} onpress={newDeck} /></div>
+	</div>
+{:else if decks}
+	<div class="list">
+		{#each rows(tree(decks), open) as { deck, level } (deck.id)}
+			<!-- Nothing is due until there is studying. -->
+			<DeckRow
+				name={deck.name}
+				{level}
+				hasChildren={deck.children.length > 0}
+				expanded={open.includes(deck.id)}
+				counts={{ new: 0, learn: 0, due: 0 }}
+				ontoggle={() => toggle(deck.id)}
+				onopen={() => goto(`/decks/${deck.id}`)}
+			/>
+		{/each}
+	</div>
+{/if}
 
 <style>
 	header {
@@ -18,7 +83,12 @@
 		align-items: center;
 		justify-content: space-between;
 		padding: 22px 16px 12px;
-		border-bottom: 1px solid var(--row-border);
+	}
+
+	header div {
+		display: flex;
+		align-items: center;
+		gap: 4px;
 	}
 
 	h1 {
@@ -26,7 +96,8 @@
 		font-size: 28px;
 	}
 
-	button {
+	/* Not the "New deck" one, which `Button` styles. */
+	header div > button:last-child {
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -34,5 +105,35 @@
 		height: 44px;
 		border-radius: 12px;
 		background: transparent;
+	}
+
+	.list {
+		border-top: 1px solid var(--row-border);
+	}
+
+	.empty {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		padding: 24px;
+		text-align: center;
+	}
+
+	.empty b {
+		font-size: 22px;
+	}
+
+	.empty p {
+		margin: 0;
+		color: var(--muted);
+		font-size: 16px;
+		line-height: 1.5;
+	}
+
+	.empty div {
+		margin-top: 12px;
 	}
 </style>

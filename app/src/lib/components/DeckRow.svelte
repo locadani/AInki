@@ -20,7 +20,8 @@
 		counts: { new: number; learn: number; due: number };
 		ontoggle: () => void;
 		onopen: () => void;
-		onadd: () => void;
+		/** Without it, the row has no "+ add". */
+		onadd?: () => void;
 	} = $props();
 
 	const kinds = ['new', 'learn', 'due'] as const;
@@ -48,10 +49,17 @@
 			</span>
 		{/each}
 	</button>
-	<button type="button" class="add" aria-label={t('add_with_ai', { name })} onclick={() => onadd()}>
-		<span class="plus"><Icon name="plus" /></span>
-		<span class="caption">{t('add')}</span>
-	</button>
+	{#if onadd}
+		<button
+			type="button"
+			class="add"
+			aria-label={t('add_with_ai', { name })}
+			onclick={() => onadd()}
+		>
+			<span class="plus"><Icon name="plus" /></span>
+			<span class="caption">{t('add')}</span>
+		</button>
+	{/if}
 </div>
 
 <style>

@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use super::{Error, Result, languages::Language};
 
+const MAX_NAME_CHARS: usize = 100;
 const MAX_NOTE_CHARS: usize = 200;
 const MAX_LEARNING_STEPS: usize = 5;
 const MINUTES_PER_DAY: i64 = 24 * 60;
@@ -84,6 +85,8 @@ fn checked_name(name: &str) -> Result<&str> {
     let name = name.trim();
     if name.is_empty() {
         Err(Error::EmptyFields)
+    } else if name.chars().count() > MAX_NAME_CHARS {
+        Err(Error::Invalid)
     } else {
         Ok(name)
     }

@@ -193,6 +193,19 @@ async fn a_deck_needs_a_name_and_a_top_deck_both_languages(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_deck_name_has_at_most_100_characters(pool: PgPool) {
+    let (mut a, _) = user(&pool, "anna").await;
+    // Characters are counted, not bytes, and surrounding spaces are not part of the name.
+    let longest = "ş".repeat(100);
+    let id = made(&mut a, top(&format!("  {longest}  "))).await;
+    let longer = "ş".repeat(101);
+
+    assert_eq!(create(&mut a, top(&longer)).await, refused(400, "failed"));
+    assert_eq!(rename(&mut a, id, &longer).await, refused(400, "failed"));
+    assert_eq!(names(&mut a).await, [longest]);
+}
+
+#[sqlx::test]
 async fn a_subdeck_uses_the_top_decks_languages(pool: PgPool) {
     let (mut a, a_id) = user(&pool, "anna").await;
     let turkish = made(&mut a, top("Turkish")).await;

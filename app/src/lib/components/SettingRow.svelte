@@ -7,7 +7,8 @@
 		value = $bindable(''),
 		tip,
 		open,
-		ontip
+		ontip,
+		inputmode = 'numeric'
 	}: {
 		label: string;
 		value?: string;
@@ -15,7 +16,15 @@
 		/** Whether the explanation shows; the screen keeps at most one open. */
 		open: boolean;
 		ontip: () => void;
+		/** The keyboard: a list of numbers cannot be typed on the number one. */
+		inputmode?: 'numeric' | 'text';
 	} = $props();
+
+	// Below the last row of a screen that scrolls it would be out of sight.
+	function reveal(node: HTMLElement) {
+		// The tests' browser, jsdom, cannot scroll.
+		node.scrollIntoView?.({ block: 'nearest' });
+	}
 </script>
 
 <div class="row">
@@ -28,11 +37,11 @@
 	<input
 		class="control"
 		aria-label={label}
-		inputmode="numeric"
+		{inputmode}
 		{value}
 		oninput={(event) => (value = event.currentTarget.value)}
 	/>
-	{#if open}<div class="tip" role="tooltip">{tip}</div>{/if}
+	{#if open}<div class="tip" role="tooltip" {@attach reveal}>{tip}</div>{/if}
 </div>
 
 <style>
