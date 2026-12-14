@@ -96,8 +96,9 @@ impl Prices {
         }
     }
 
-    /// The most a call can cost: its own figure where the model has one, else
-    /// a token for each byte sent and the longest answer.
+    /// The most a call can cost: its own figure where the model has one, which
+    /// only a speech model may, else a token for each byte sent and the longest
+    /// answer.
     pub fn max_cost_micros(&self, model: &ModelId, prompt_bytes: usize) -> Option<i64> {
         let price = self.price(model)?;
         match price.max_per_call {
@@ -107,6 +108,15 @@ impl Prices {
     }
 
     pub(super) fn check_text(&self, model: &ModelId) -> Result<()> {
+        if self
+            .price(model)
+            .is_some_and(|price| price.max_per_call.is_some())
+        {
+            return Err(Error::Internal(format!(
+                "{} {} is a text model: it takes no max_per_call",
+                model.provider, model.model
+            )));
+        }
         let complete = self
             .price(model)
             .is_some_and(|price| price.input.is_some() && price.output.is_some());

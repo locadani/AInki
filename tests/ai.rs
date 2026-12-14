@@ -502,6 +502,35 @@ async fn a_call_cannot_be_recorded_against_another_users_deck(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_call_cannot_be_recorded_against_a_deleted_deck(pool: PgPool) {
+    let (mut owner, user) = common::user(&pool, "ada").await;
+    let (status, deck) = owner
+        .post(
+            "/api/decks",
+            json!({"name": "Turkish", "learning": "tr", "starting": "it"}),
+        )
+        .await;
+    assert_eq!(status, 200, "{deck}");
+    let deck_id: Uuid = deck["id"].as_str().unwrap().parse().unwrap();
+    sqlx::query("update decks set deleted_at = now() where id = $1")
+        .bind(deck_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let fake = Fake::new();
+
+    let meta = Meta {
+        deck_id: Some(deck_id),
+        ..meta(user)
+    };
+    let result = service(&pool, &fake).text(meta, "abcd", &json!({})).await;
+
+    assert!(matches!(result, Err(Error::NotFound)), "{result:?}");
+    assert_eq!(fake.calls(), 0);
+    assert!(rows(&pool, user).await.is_empty());
+}
+
+#[sqlx::test]
 async fn without_a_provider_the_ai_is_silent_and_nothing_is_recorded(pool: PgPool) {
     let (_, user) = common::user(&pool, "ada").await;
     let ai = AiService::new(pool.clone(), None, None, prices("")).unwrap();
@@ -606,6 +635,27 @@ async fn a_model_without_a_price_stops_the_start(pool: PgPool) {
     assert!(start(true, &entry("fake-text", "input_per_million = 1.0")).is_err());
     assert!(start(false, &entry("fake-speech", "per_minute = 1.0")).is_err());
     assert!(start(false, &entry("fake-speech", "max_per_call = 1.0")).is_err());
+}
+
+/// A text call's most comes from its tokens: a set figure could be lower, and
+/// a call with no answer would then be recorded too low.
+#[sqlx::test]
+async fn a_text_model_cannot_be_given_a_most_per_call(pool: PgPool) {
+    let list = prices(
+        r#"
+        [[price]]
+        provider = "fake"
+        model = "fake-text"
+        input_per_million = 1.0
+        output_per_million = 4.0
+        max_per_call = 0.000001
+        "#,
+    );
+
+    let result = AiService::new(pool, Some(Arc::new(Fake::new())), None, list);
+
+    let why = result.map(|_| ()).unwrap_err().to_string();
+    assert!(why.contains("max_per_call"), "{why}");
 }
 
 #[test]

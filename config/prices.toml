@@ -5,8 +5,10 @@
 #   per_minute                              per minute of audio
 #   max_per_call                            the most one transcription can cost
 #
-# A text model needs both token prices. A speech model needs `max_per_call` and
-# either `per_minute` or both token prices, whichever its provider reports.
+# A text model needs both token prices and takes no `max_per_call`: the most one
+# of its calls can cost is counted from the tokens. A speech model needs
+# `max_per_call` and either `per_minute` or both token prices, whichever its
+# provider reports.
 
 # The fake provider of the tests. Made-up prices: nothing is paid.
 [[price]]

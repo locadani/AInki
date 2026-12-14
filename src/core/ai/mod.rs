@@ -102,7 +102,7 @@ impl Kind {
 pub struct Meta {
     pub user_id: Uuid,
     pub kind: Kind,
-    /// A deck of the user's.
+    /// A deck of the user's, not deleted.
     pub deck_id: Option<Uuid>,
     /// For a transcription the transcript takes its place.
     pub subject: String,
@@ -254,7 +254,8 @@ impl AiService {
                  (user_id, at, kind, provider, model, deck_id, subject, cost_micros)
              select $1, $2, $3, $4, $5, $6, $7, $8
              where $6::uuid is null
-                 or exists (select 1 from decks where id = $6 and user_id = $1)
+                 or exists (select 1 from decks
+                     where id = $6 and user_id = $1 and deleted_at is null)
              returning id",
         )
         .bind(meta.user_id)
