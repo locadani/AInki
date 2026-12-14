@@ -1,9 +1,9 @@
 # Product scope: draft of features
 
-Date: 2026-12-13. Status: **draft, not final**. Features can still be
-missing or change. Features were reviewed and the database outlined; graphics
-come next, then the full design and its approval. No code has been written for
-this scope.
+Date: 2026-12-13, updated 2026-12-14. Status: **draft, not final**. Features
+can still be missing or change. Features were reviewed; most screens are drawn
+(see "Screens"). Then come the remaining screens, the database, the full design
+and its approval. No code has been written for this scope.
 
 This replaces the product scope and the collaboration model in
 `2026-08-27-anki-web-rust-design.md` and its roadmap. Where they disagree,
@@ -41,14 +41,23 @@ must be visible and limited.
   no language fields.
 - Each language deck has a learning language and a translation language,
   chosen by the user (for example learning English, translation Italian).
+  Both must be stored in the database (not there yet).
+  They are picked from a searchable list of all languages, stored in its own
+  database table. Dialects are left aside for now.
 - Create, rename, delete decks.
 - Add, edit, delete and search cards by hand.
+- A saved card can also be regenerated with AI from its edit screen. It asks
+  before regenerating, and the card is not overwritten until the user
+  confirms the new version.
+  Whenever regenerating, the user can give optional hints for the new version.
+  The current card (its three fields) is sent to the AI with the hints.
 - Use Anki's structure: a note holds named free-text fields, its note type
   holds the card layouts, and cards are built from the note. This replaces the
   earlier idea of two linked cards with a question on edit.
 - First release: users edit what is in the fields, not note types or layouts.
-  Built-in "Language" type (Word, Translation, Notes) plus imported types,
-  with scripts stripped from imported layouts.
+  Built-in "Language" type with exactly three fields (Word, Translation,
+  Explanation) plus imported types, with scripts stripped from imported
+  layouts.
 - The two cards are scheduled independently; showing both on the same day is
   fine.
 - Export decks.
@@ -56,17 +65,19 @@ must be visible and limited.
 ### AI card creation
 - Input: a word, or a sentence with the target word specified.
 - One word or sentence at a time (no bulk adding for users, because of cost).
-- Two cards per input: translation to word, and word to translation. The back
-  has an example sentence in the learned language split with dashes, its
-  translation, and a short grammar explanation. With a sentence as input, that
-  sentence is the example.
+- Two cards per input: translation to word, and word to translation. Both show
+  the Explanation on the back: one free-text field holding an example sentence
+  in the learned language split with dashes, its translation, and a short
+  grammar explanation. With a sentence as input, that sentence is the example.
+  A user who wants a sentence as front/back copies it into Word and
+  Translation by hand.
 - Current prompt and format: `java_legacy/.../repository/ChatGptRepository.java`
   and `service/VocabularyService.java`.
-- Preview the cards, then edit, regenerate or save.
+- Preview the three fields, then edit, regenerate or save.
 - With a sentence, use the word's meaning in that sentence; otherwise its most
   common meaning.
 - A conjugated verb becomes the infinitive; the conjugated form goes in the
-  notes.
+  explanation.
 - The AI corrects typos. If it cannot work out the word, tell the user.
 - Prompt wording will be discussed later.
 - Text generation and speech-to-text must not depend on one provider or model.
@@ -122,6 +133,8 @@ must be visible and limited.
 ### Admin
 - Invite, suspend and reactivate users. Users are never deleted; their data
   and spending records are kept.
+- The invite page gives a link to send and the same link as a QR code.
+  Each link is single use, and the admin sets when it expires at creation.
 - See who uses the app and what each person costs.
 - Set limits.
 - Manage the standard prompt.
@@ -140,6 +153,8 @@ must be visible and limited.
 
 ## Later (not in the first release)
 
+- Menus and messages in all languages (the first release has four). Keep the
+  app texts separate from the screens so a language can be added.
 - Offline use.
 - General (non-language) decks, manual only, no AI.
 - Card audio (pronunciation).
@@ -185,13 +200,52 @@ Already discussed for when it is built:
 Rust (Axum, sqlx, SQLite, Askama): login, and create / rename / delete decks.
 No cards, review, AI, import or admin. `java_legacy/` holds the old CLI.
 
+## Screens
+
+Clickable mockups, private to the owner:
+<https://claude.ai/artifact/4w9Urh3R6sPoNhQpgsGa1i>
+(sample data only; layout not checked visually on a phone).
+
+Look: clear and simple, somewhat like Anki, must feel like a phone. Adding
+cards with AI must be very direct, since it is the app's advantage.
+
+Decided while drawing:
+- Deck list: name, new / learn / due counts and a plain yellow "+ add" per
+  row, same size as the counts. No language subtitle, no sparkles.
+- After saving new cards, stay on the add screen.
+- Check screen shows the three fields, then "Makes 2 cards: Word →
+  Translation and Translation → Word".
+- Tapping a deck row opens the deck page: Study, search, card list. The "..."
+  button at the top right has deck settings, rename, export, delete.
+- Edit card: a bottom row of icon-only buttons (delete, regenerate, save).
+- Deck settings: AI settings including level (kept on purpose, it guides the
+  user). Under Study only new cards and reviews per day are visible; the rest
+  is under "Additional settings". Each study setting has an (i) tooltip that
+  also closes on a tap elsewhere.
+- The blue accent stays.
+- Icons come from Lucide (the set shadcn uses), copied one by one.
+
+Drawn: deck list, new deck, add, speaking, check, study, deck page, edit card,
+deck settings, account, log in, accept invitation, reset password, admin
+invite.
+
+Not drawn yet:
+- Anki import (show what is left out before confirming; ask for the deck's two
+  languages).
+- Admin: user list with cost, limits, suspend and reactivate, create a
+  password reset link.
+- Admin: download and upload the standard prompt.
+
+Placeholders in the mockups, not confirmed: levels A1 to C2, detail Short /
+Normal / Detailed, 200 characters for the AI note, "feels like a phone" meaning
+a web app added to the home screen.
+
 ## Next steps
 
 1. ~~Review the features and look for what is missing.~~ Done.
-2. Database: outline done; exact columns go in the full design.
-3. Define the graphics. **Start here.** Open question to the user: how should
-   the app look and feel on a phone, and which apps do they like or dislike
-   (Anki included)?
+2. Finish the screens. **Start here**, with Anki import.
+3. Database: not defined. An outline was discussed but never written down.
+   Only `users` and `decks` exist.
 4. Write the full design for approval, then plan the implementation, then
    code.
 
