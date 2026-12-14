@@ -59,8 +59,9 @@
 				const url = `/api/cards/${card.card_id}/review`;
 				await api('POST', url, { rating, seen: card.seen });
 			} catch (caught) {
-				// Rated meanwhile, maybe by a tap whose answer got lost: go on.
-				if (code(caught) !== 'stale') throw caught;
+				// Rated meanwhile, maybe by a tap whose answer got lost, or deleted:
+				// go on. If it is the deck that is gone, getting the next card fails.
+				if (!['stale', 'not_found'].includes(code(caught))) throw caught;
 			}
 			study = await next();
 			answered = false;
@@ -158,7 +159,11 @@
 		text-align: left;
 	}
 
+	/* Stays in reach however long the card is. */
 	.bottom {
+		position: sticky;
+		bottom: 0;
+		background: var(--page);
 		display: flex;
 		flex-direction: column;
 		gap: 10px;

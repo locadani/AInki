@@ -30,22 +30,22 @@ async function reveal(page: Page) {
 }
 
 /** A new account with the deck "Turkish" and one note in it, on the decks screen. */
-async function withNote(page: Page): Promise<string> {
+async function withNote(page: Page, explanation = EXPLANATION): Promise<string> {
 	const username = await join(page);
 	await create(page, 'Turkish');
 	await button(page, 'Add a card to Turkish with AI').click();
 	await button(page, 'Write it yourself').click();
 	await field(page, 'Word').fill('ev');
 	await field(page, 'Translation').fill('casa');
-	await field(page, 'Explanation').fill(EXPLANATION);
+	await field(page, 'Explanation').fill(explanation);
 	await button(page, 'Save 2 cards').click();
 	await button(page, 'Back to decks').click();
 	return username;
 }
 
 /** The same, on the first card of the deck with its answer shown. */
-async function answering(page: Page): Promise<string> {
-	const username = await withNote(page);
+async function answering(page: Page, explanation?: string): Promise<string> {
+	const username = await withNote(page, explanation);
 	await row(page, 'Turkish').click();
 	await button(page, 'Study').click();
 	await reveal(page);
@@ -195,6 +195,45 @@ test('a card rated elsewhere meanwhile just gives way to the next', async ({ pag
 	await expect(shown(page, 'casa')).toBeVisible();
 	await expect(alert(page)).toHaveCount(0);
 	expect(reviewCount(username)).toBe(1);
+});
+
+/** The id of the open deck, from the address of its study screen. */
+const openDeck = (page: Page) => new URL(page.url()).pathname.split('/')[2];
+
+test('a card deleted elsewhere meanwhile just gives way to the next', async ({ page }) => {
+	const username = await answering(page);
+	const answer = await page.request.get(`/api/decks/${openDeck(page)}/study`);
+	const { card } = await answer.json();
+	sql(`update cards set deleted_at = now() where id = '${card.card_id}'`);
+
+	await rating(page, 'Good').click();
+	await expect(button(page, 'Show answer')).toBeVisible();
+	await expect(shown(page, 'casa')).toBeVisible();
+	await expect(alert(page)).toHaveCount(0);
+	expect(reviewCount(username)).toBe(0);
+});
+
+test('a rating for a deck deleted elsewhere says so and keeps the card', async ({ page }) => {
+	await answering(page);
+	const deleted = await page.request.delete(`/api/decks/${openDeck(page)}`);
+	expect(deleted.ok()).toBe(true);
+
+	await rating(page, 'Good').click();
+	await expect(alert(page)).toHaveText(FAILED);
+	await expect(shown(page, 'ev')).toBeVisible();
+});
+
+test('the rating buttons stay in reach on a long card', async ({ page }) => {
+	const lines = Array.from({ length: 60 }, (_, n) => `Line ${n + 1}`).join('\n');
+	await answering(page, lines);
+	for (const name of ['Again', 'Hard', 'Good', 'Easy']) {
+		await expect(rating(page, name)).toBeInViewport({ ratio: 1 });
+	}
+	// The card can still be read to its end, above the buttons.
+	await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+	const end = (await page.getByText('Line 60').boundingBox())!;
+	const buttons = (await rating(page, 'Good').boundingBox())!;
+	expect(end.y + end.height).toBeLessThanOrEqual(buttons.y);
 });
 
 test('"Study" that gets no answer says so and stays on the deck', async ({ page }) => {
