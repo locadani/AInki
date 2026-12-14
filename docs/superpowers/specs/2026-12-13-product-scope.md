@@ -246,11 +246,11 @@ Decided while drawing:
   also closes on a tap elsewhere.
 - The blue accent stays. All primary buttons are blue.
 - The add screen is one page with a "Word" field and a "Sentence" field, each
-  to be typed or spoken; the user fills only what they know. A mic only fills
-  its own field. From a word alone the model writes the example; from a
-  sentence alone it picks the word; with both, the word may be misspelled and
-  is checked against the sentence. Corrections are shown. Recording happens on
-  the same screen; there is no separate speaking screen and no sample quote.
+  to be typed or spoken; a mic only fills its own field. The word is required,
+  the sentence optional. The word may be misspelled; with a sentence it is
+  checked against it, and the sentence is the example. Corrections are shown.
+  Recording happens on the same screen; there is no separate speaking screen
+  and no sample quote.
 - The check screen says "Heard" for speech and "You typed" for text. Cards
   written by hand show neither, and no Regenerate.
 - Admin tools sit under an "Admin" heading on the account screen.
