@@ -32,6 +32,20 @@ fn calls_naming_another_users_things(
     let mut taken_note = fields.clone();
     taken_note["id"] = json!(note);
     vec![
+        (
+            Method::POST,
+            format!("{path}/ai/card"),
+            Some(json!({"word": "bea", "sentence": ""})),
+        ),
+        // Sent as a recording: see `call`.
+        (Method::POST, format!("{path}/ai/voice"), None),
+        (
+            Method::POST,
+            format!("{path}/ai/regenerate"),
+            Some(json!({
+                "word": "bea", "translation": "bea", "explanation": "bea", "hints": "bea",
+            })),
+        ),
         (Method::GET, format!("{path}/study"), None),
         (
             Method::POST,
@@ -68,6 +82,9 @@ async fn call(
     path: &str,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
+    if path.ends_with("/ai/voice") {
+        return client.post_audio(path, "audio/webm", "sound").await;
+    }
     let body_or_empty = body.unwrap_or_else(|| json!({}));
     match *method {
         Method::GET => client.get(path).await,

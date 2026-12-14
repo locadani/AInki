@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::{Error, Result, decks};
 
-const MAX_FIELD_CHARS: usize = 10_000;
+pub(super) const MAX_FIELD_CHARS: usize = 10_000;
 /// The only note type there is: word, translation and explanation.
 const NOTE_TYPE: &str = "Language";
 

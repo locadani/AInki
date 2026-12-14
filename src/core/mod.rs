@@ -1,6 +1,7 @@
 //! Rules and database access. Nothing here knows about HTTP or Axum.
 
 pub mod ai;
+pub mod cards_ai;
 pub mod db;
 pub mod decks;
 mod error;

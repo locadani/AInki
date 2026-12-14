@@ -17,7 +17,7 @@
 # and for audio than for text.
 #
 # `max_per_call` is recorded for a transcription with no answer, so set it to
-# what the longest recording the app accepts (10 MB) can cost.
+# what the longest recording the app accepts (60 seconds, at most 2 MB) can cost.
 #
 # [[price]]
 # provider = "openai"

@@ -1,4 +1,5 @@
 mod account;
+mod ai;
 mod auth;
 mod decks;
 pub mod error;
@@ -21,6 +22,7 @@ pub(crate) fn router() -> Router<AppState> {
         .merge(account::router())
         .merge(decks::router())
         .merge(notes::router())
+        .merge(ai::router())
         .merge(study::router())
         .fallback(not_found)
         // Applies to the routes above it, so it stays last.

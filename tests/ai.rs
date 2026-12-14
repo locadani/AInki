@@ -2,7 +2,10 @@
 
 mod common;
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use anki::{
     core::{
@@ -12,11 +15,18 @@ use anki::{
             TextModel, Usage, fake::Fake,
         },
         limits::{self, Period},
+        prompts,
     },
     web::error::ApiError,
 };
-use axum::{body::to_bytes, http::StatusCode, response::IntoResponse};
+use async_trait::async_trait;
+use axum::{
+    body::to_bytes,
+    http::{Method, StatusCode},
+    response::IntoResponse,
+};
 use chrono::{DateTime, Utc};
+use common::Client;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -780,4 +790,491 @@ fn the_price_list_of_the_repository_covers_the_fake() {
             .cost_micros(&model("fake-speech"), &Usage::Seconds(1.0))
             .is_some()
     );
+}
+
+// The routes of the AI cards.
+
+/// Every placeholder, so that a test sees what each was filled with.
+const TEMPLATE: &str = "{{learning_language}};{{starting_language}};{{level}};{{focus}};\
+    {{detail}};{{note}};{{input}};{{target}};{{current_card}};{{hints}}";
+
+/// What a model was given.
+#[derive(Debug, Default)]
+struct Given {
+    prompts: Vec<String>,
+    /// Audio, type and hint.
+    recordings: Vec<(String, String, String)>,
+}
+
+/// The fake, noting what it is given.
+#[derive(Clone, Default)]
+struct Spy {
+    fake: Fake,
+    given: Arc<Mutex<Given>>,
+}
+
+impl Spy {
+    fn prompts(&self) -> Vec<String> {
+        self.given.lock().unwrap().prompts.clone()
+    }
+
+    fn recordings(&self) -> Vec<(String, String, String)> {
+        self.given.lock().unwrap().recordings.clone()
+    }
+}
+
+#[async_trait]
+impl TextModel for Spy {
+    fn id(&self) -> ModelId {
+        TextModel::id(&self.fake)
+    }
+
+    async fn complete(&self, prompt: &str, schema: &Value) -> Result<Reply, AiError> {
+        self.given.lock().unwrap().prompts.push(prompt.to_string());
+        self.fake.complete(prompt, schema).await
+    }
+}
+
+#[async_trait]
+impl SpeechModel for Spy {
+    fn id(&self) -> ModelId {
+        SpeechModel::id(&self.fake)
+    }
+
+    async fn transcribe(&self, audio: Vec<u8>, mime: &str, hint: &str) -> Result<Reply, AiError> {
+        let text = String::from_utf8_lossy(&audio).into_owned();
+        let recording = (text, mime.to_string(), hint.to_string());
+        self.given.lock().unwrap().recordings.push(recording);
+        self.fake.transcribe(audio, mime, hint).await
+    }
+}
+
+/// A user with a Turkish deck for an Italian, at a server with a fake AI.
+struct Learner {
+    client: Client,
+    user: Uuid,
+    deck: String,
+    spy: Spy,
+}
+
+impl Learner {
+    fn path(&self, what: &str) -> String {
+        format!("/api/decks/{}/ai/{what}", self.deck)
+    }
+
+    async fn card(&mut self, word: &str, sentence: &str) -> (StatusCode, Value) {
+        let path = self.path("card");
+        let body = json!({"word": word, "sentence": sentence});
+        self.client.post(&path, body).await
+    }
+
+    async fn voice(&mut self, mime: &str, audio: &str) -> (StatusCode, Value) {
+        let path = self.path("voice");
+        self.client.post_audio(&path, mime, audio).await
+    }
+
+    async fn regenerate(&mut self, body: Value) -> (StatusCode, Value) {
+        let path = self.path("regenerate");
+        self.client.post(&path, body).await
+    }
+}
+
+async fn make_deck(client: &mut Client, body: Value) -> String {
+    let (status, made) = client.post("/api/decks", body).await;
+    assert_eq!(status, 200, "{made}");
+    made["id"].as_str().unwrap().to_string()
+}
+
+async fn learner(pool: &PgPool, name: &str) -> Learner {
+    let (_, user) = common::user(pool, name).await;
+    let spy = Spy::default();
+    let ai = AiService::new(
+        pool.clone(),
+        Some(Arc::new(spy.clone())),
+        Some(Arc::new(spy.clone())),
+        prices(PRICES),
+    )
+    .unwrap();
+    let mut client = Client::using(pool.clone(), ai);
+    assert_eq!(client.log_in(name, common::PASSWORD).await.0, 200);
+    let body = json!({"name": "Turkish", "learning": "tr", "starting": "it"});
+    let deck = make_deck(&mut client, body).await;
+    Learner {
+        client,
+        user,
+        deck,
+        spy,
+    }
+}
+
+fn answered(reply: Value) -> Reply {
+    Reply {
+        text: reply.to_string(),
+        usage: Usage::Tokens {
+            input: 1_000,
+            output: 500,
+        },
+    }
+}
+
+fn card_reply() -> Value {
+    json!({
+        "understood_word": " gelmek ",
+        "from_sentence": false,
+        "problem": false,
+        "word": " gelmek\n",
+        "translation": "venire ",
+        "explanation": "\nDün gel-di-m.\n",
+    })
+}
+
+fn error(code: &str) -> Value {
+    json!({ "error": code })
+}
+
+/// Kind, subject and cost of each call.
+async fn calls(pool: &PgPool, user: Uuid) -> Vec<(String, String, i64)> {
+    rows(pool, user)
+        .await
+        .into_iter()
+        .map(|row| (row.0, row.3, row.4))
+        .collect()
+}
+
+fn call(kind: &str, subject: &str, cost: i64) -> (String, String, i64) {
+    (kind.to_string(), subject.to_string(), cost)
+}
+
+#[sqlx::test]
+async fn a_word_or_a_sentence_or_both_make_a_draft(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+    prompts::upload(&pool, TEMPLATE.as_bytes()).await.unwrap();
+    // What was given, then what the prompt says of it and whether a sentence
+    // was given. The reply claims the opposite: it has no say.
+    let cases = [
+        (" gelmek ", "  ", "gelmek;", "gelmek", false),
+        ("", " Dün geldim. ", "Dün geldim.;", "Dün geldim.", true),
+        (
+            "gelmk",
+            "Dün geldim.",
+            "Dün geldim.;gelmk",
+            "Dün geldim.",
+            true,
+        ),
+    ];
+
+    for (word, sentence, said, _, from_sentence) in cases {
+        let mut reply = card_reply();
+        reply["from_sentence"] = json!(!from_sentence);
+        ada.spy.fake.script(Ok(answered(reply)));
+
+        let answer = ada.card(word, sentence).await;
+
+        let draft = json!({
+            "word": "gelmek",
+            "translation": "venire",
+            "explanation": "Dün gel-di-m.",
+            "understood_word": "gelmek",
+            "from_sentence": from_sentence,
+        });
+        assert_eq!(answer, (StatusCode::OK, draft), "{word}/{sentence}");
+        let prompt = ada.spy.prompts().pop().unwrap();
+        assert_eq!(prompt, format!("Turkish;Italian;B1;;normal;;{said};;"));
+    }
+    let expected = cases.map(|case| call("new_card", case.3, REPLY_COST));
+    assert_eq!(calls(&pool, ada.user).await, expected);
+}
+
+#[sqlx::test]
+async fn the_settings_of_the_deck_and_the_languages_of_its_top_deck_are_asked(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+    let body = json!({"name": "Verbs", "parent_id": ada.deck});
+    let sub = make_deck(&mut ada.client, body).await;
+    let settings = json!({
+        "new_per_day": 1, "reviews_per_day": 1, "retention_percent": 90, "learning_steps": [1],
+        "relearning_step": 1, "max_interval_years": 1, "level": "C1", "focus": "cooking",
+        "detail": "detailed", "ai_note": "no slang",
+    });
+    let path = format!("/api/decks/{sub}/settings");
+    assert_eq!(ada.client.put(&path, settings).await.0, 200);
+    ada.deck = sub;
+
+    // The standard prompt, without an upload.
+    assert_eq!(ada.card("gelmek", "").await.0, 200);
+    let prompt = ada.spy.prompts().pop().unwrap();
+    for line in [
+        "a person learning Turkish whose own language is Italian.",
+        "What the learner typed or said: gelmek\n",
+        "Level: C1\n",
+        "Focus on: cooking\n",
+        "Detail of the explanation: detailed\n",
+        "Note from the learner: no slang\n",
+    ] {
+        assert!(prompt.contains(line), "{line}: {prompt}");
+    }
+    let deck: Uuid = sqlx::query_scalar("select deck_id from ai_costs where user_id = $1")
+        .bind(ada.user)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(deck.to_string(), ada.deck);
+}
+
+#[sqlx::test]
+async fn a_problem_with_the_word_says_what_was_given(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+
+    for (word, sentence, heard) in [
+        (" __problem__ ", "", "__problem__"),
+        ("gelmk", "A __problem__.", "A __problem__."),
+    ] {
+        let answer = ada.card(word, sentence).await;
+
+        let body = json!({"error": "word_problem", "heard": heard});
+        assert_eq!(answer, (StatusCode::UNPROCESSABLE_ENTITY, body));
+    }
+    // Both were asked, and both are paid.
+    let costs = costs(&pool, ada.user).await;
+    assert_eq!(costs.len(), 2);
+    assert!(costs.iter().all(|&cost| cost > 0), "{costs:?}");
+}
+
+#[sqlx::test]
+async fn a_reply_without_a_card_is_no_answer_and_is_paid(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+    let with = |field: &str, value: Value| {
+        let mut reply = card_reply();
+        reply[field] = value;
+        reply.to_string()
+    };
+    let replies = [
+        String::new(),
+        "not JSON".to_string(),
+        "{}".to_string(),
+        with("problem", json!("no")),
+        with("word", json!("  ")),
+        with("translation", json!("")),
+    ];
+
+    for text in &replies {
+        let mut reply = answered(json!({}));
+        reply.text = text.clone();
+        ada.spy.fake.script(Ok(reply));
+
+        let answer = ada.card("gelmek", "").await;
+
+        assert_eq!(
+            answer,
+            (StatusCode::BAD_GATEWAY, error("ai_silent")),
+            "{text}"
+        );
+    }
+    let expected = vec![REPLY_COST; replies.len()];
+    assert_eq!(costs(&pool, ada.user).await, expected);
+}
+
+#[sqlx::test]
+async fn a_request_that_says_nothing_or_too_much_is_not_asked(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+    let word = "ü".repeat(100);
+    let sentence = "ş".repeat(500);
+    let empty = (StatusCode::BAD_REQUEST, error("empty_fields"));
+    let refused = (StatusCode::BAD_REQUEST, error("failed"));
+
+    assert_eq!(ada.card("", "").await, empty);
+    assert_eq!(ada.card(" ", " \n ").await, empty);
+    assert_eq!(ada.card(&format!("{word}a"), "").await, refused);
+    assert_eq!(ada.card("", &format!("{sentence}a")).await, refused);
+    assert_eq!(ada.card(&format!("{word}a"), "Dün geldim.").await, refused);
+    assert_eq!(ada.spy.fake.calls(), 0);
+    assert_eq!(costs(&pool, ada.user).await, [0i64; 0]);
+
+    // As long as allowed, the spaces around them not counted.
+    let answer = ada
+        .card(&format!(" {word} "), &format!(" {sentence} "))
+        .await;
+    assert_eq!(answer.0, 200, "{}", answer.1);
+}
+
+#[sqlx::test]
+async fn a_recording_is_only_written_down(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+
+    for (mime, kind) in [
+        ("audio/mp4", "audio/mp4"),
+        ("audio/webm;codecs=opus", "audio/webm"),
+    ] {
+        ada.spy.fake.script(Ok(Reply {
+            text: " gelmek \n".to_string(),
+            usage: Usage::Seconds(10.5),
+        }));
+
+        let answer = ada.voice(mime, "sound").await;
+
+        assert_eq!(answer, (StatusCode::OK, json!({"heard": "gelmek"})));
+        let (audio, passed, hint) = ada.spy.recordings().pop().unwrap();
+        assert_eq!((audio.as_str(), passed.as_str()), ("sound", kind));
+        assert!(
+            hint.contains("Turkish") && hint.contains("Italian"),
+            "{hint}"
+        );
+    }
+    // No card is asked for.
+    assert!(ada.spy.prompts().is_empty());
+    let row = call("transcription", " gelmek \n", 1_050);
+    assert_eq!(calls(&pool, ada.user).await, [row.clone(), row]);
+}
+
+#[sqlx::test]
+async fn a_recording_in_which_nothing_is_heard_is_said_so(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+    ada.spy.fake.script(Ok(Reply {
+        text: " \n".to_string(),
+        usage: Usage::Seconds(10.5),
+    }));
+
+    let answer = ada.voice("audio/webm", "sound").await;
+
+    assert_eq!(answer, (StatusCode::BAD_REQUEST, error("nothing_heard")));
+    assert_eq!(costs(&pool, ada.user).await, [1_050]);
+}
+
+#[sqlx::test]
+async fn a_recording_that_cannot_be_taken_is_not_sent(pool: PgPool) {
+    const MOST: usize = 2 * 1024 * 1024;
+    let mut ada = learner(&pool, "ada").await;
+    let refused = (StatusCode::BAD_REQUEST, error("failed"));
+
+    for mime in ["audio/ogg", "video/webm", "text/plain", ""] {
+        assert_eq!(ada.voice(mime, "sound").await, refused, "{mime}");
+    }
+    let big = "a".repeat(MOST);
+    assert_eq!(ada.voice("audio/webm", &big).await, refused);
+    // Not multipart, and multipart without the recording.
+    let path = ada.path("voice");
+    assert_eq!(ada.client.post(&path, json!({})).await, refused);
+    let other = "--b\r\nContent-Disposition: form-data; name=\"other\"\r\n\r\nx\r\n--b--\r\n";
+    let form = Some("multipart/form-data; boundary=b");
+    let response = ada
+        .client
+        .send_raw(Method::POST, &path, form, other.to_string())
+        .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(ada.spy.fake.calls(), 0);
+    assert_eq!(costs(&pool, ada.user).await, [0i64; 0]);
+
+    // The limit is of the whole request, so a little less goes through.
+    let answer = ada.voice("audio/webm", &"a".repeat(MOST - 1024)).await;
+    assert_eq!(answer.0, 200, "{}", answer.1);
+}
+
+#[sqlx::test]
+async fn a_regeneration_sends_the_card_and_the_hints(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+    prompts::upload(&pool, TEMPLATE.as_bytes()).await.unwrap();
+    ada.spy.fake.script(Ok(answered(card_reply())));
+    let body = json!({
+        "word": " gelmek ", "translation": "arrivare",
+        "explanation": "Geldim.\nSono arrivato.", "hints": " shorter ",
+    });
+
+    let answer = ada.regenerate(body).await;
+
+    let draft = json!({
+        "word": "gelmek",
+        "translation": "venire",
+        "explanation": "Dün gel-di-m.",
+        "understood_word": "gelmek",
+        "from_sentence": false,
+    });
+    assert_eq!(answer, (StatusCode::OK, draft));
+    let card = "Word: gelmek\nTranslation: arrivare\nExplanation:\nGeldim.\nSono arrivato.";
+    assert_eq!(
+        ada.spy.prompts(),
+        [format!(
+            "Turkish;Italian;B1;;normal;;gelmek;;{card};shorter"
+        )]
+    );
+    assert_eq!(
+        calls(&pool, ada.user).await,
+        [call("regeneration", "gelmek", REPLY_COST)]
+    );
+    let notes: i64 = sqlx::query_scalar("select count(*) from notes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(notes, 0);
+}
+
+#[sqlx::test]
+async fn a_regeneration_of_too_much_or_of_no_word_is_not_asked(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+    let fields = json!({"word": "ev", "translation": "casa", "explanation": ""});
+    let with = |field: &str, value: String| {
+        let mut body = fields.clone();
+        body[field] = json!(value);
+        body
+    };
+    let refused = (StatusCode::BAD_REQUEST, error("failed"));
+
+    let answer = ada.regenerate(with("word", " ".to_string())).await;
+    assert_eq!(answer, (StatusCode::BAD_REQUEST, error("empty_fields")));
+    assert_eq!(
+        ada.regenerate(with("hints", "ü".repeat(501))).await,
+        refused
+    );
+    for field in ["word", "translation", "explanation"] {
+        let answer = ada.regenerate(with(field, "ü".repeat(10_001))).await;
+        assert_eq!(answer, refused, "{field}");
+    }
+    assert_eq!(ada.spy.fake.calls(), 0);
+    assert_eq!(costs(&pool, ada.user).await, [0i64; 0]);
+
+    // As long as allowed; the hints may be left out.
+    assert_eq!(ada.regenerate(with("hints", "ü".repeat(500))).await.0, 200);
+    let long = with("explanation", "ü".repeat(10_000));
+    assert_eq!(ada.regenerate(long).await.0, 200);
+    assert_eq!(ada.regenerate(fields.clone()).await.0, 200);
+}
+
+#[sqlx::test]
+async fn a_reached_limit_stops_every_route(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+    spend(&pool, ada.user, 50_000, Utc::now()).await;
+    let fields = json!({"word": "ev", "translation": "casa", "explanation": ""});
+
+    let answers = [
+        ada.card("ev", "").await,
+        ada.voice("audio/webm", "sound").await,
+        ada.regenerate(fields).await,
+    ];
+
+    for (status, body) in answers {
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+        assert_eq!(body["error"], "ai_limit");
+        assert_eq!(body["period"], "day");
+    }
+    assert_eq!(ada.spy.fake.calls(), 0);
+    assert_eq!(costs(&pool, ada.user).await, [50_000]);
+}
+
+#[sqlx::test]
+async fn another_users_deck_is_not_asked_about(pool: PgPool) {
+    let ada = learner(&pool, "ada").await;
+    let mut bob = learner(&pool, "bob").await;
+    bob.deck = ada.deck.clone();
+    let fields = json!({"word": "ev", "translation": "casa", "explanation": ""});
+
+    let answers = [
+        bob.card("ev", "").await,
+        bob.voice("audio/webm", "sound").await,
+        bob.regenerate(fields).await,
+    ];
+
+    for answer in answers {
+        assert_eq!(answer, (StatusCode::NOT_FOUND, error("not_found")));
+    }
+    assert_eq!(bob.spy.fake.calls(), 0);
+    assert_eq!(costs(&pool, ada.user).await, [0i64; 0]);
+    assert_eq!(costs(&pool, bob.user).await, [0i64; 0]);
 }

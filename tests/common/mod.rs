@@ -92,7 +92,7 @@ pub fn state(pool: PgPool, app_dir: PathBuf) -> AppState {
         prices_file: PathBuf::from("config/prices.toml"),
         openai: Default::default(),
     };
-    // No request calls the AI yet.
+    // No AI, unless a test hands the client one.
     let prices = Prices::load(&config.prices_file).unwrap();
     let ai = AiService::new(pool.clone(), None, None, prices).unwrap();
     AppState {
@@ -120,6 +120,16 @@ impl Client {
     pub fn serving(pool: PgPool, app_dir: PathBuf) -> Self {
         Client {
             router: router_serving(pool, app_dir),
+            cookies: BTreeMap::new(),
+        }
+    }
+
+    /// A browser at a server whose AI is `ai`.
+    pub fn using(pool: PgPool, ai: AiService) -> Self {
+        let mut state = state(pool, PathBuf::from("app/build"));
+        state.ai = ai;
+        Client {
+            router: build_router(state),
             cookies: BTreeMap::new(),
         }
     }
@@ -169,15 +179,22 @@ impl Client {
         let response = self
             .send_raw(method, path, content_type, body.unwrap_or_default())
             .await;
+        answer(response).await
+    }
 
-        let status = response.status();
-        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let value = if bytes.is_empty() {
-            Value::Null
-        } else {
-            serde_json::from_slice(&bytes).expect("response body is not JSON")
-        };
-        (status, value)
+    /// Sends a recording of the type `mime`, as the app does.
+    pub async fn post_audio(&mut self, path: &str, mime: &str, audio: &str) -> (StatusCode, Value) {
+        const BOUNDARY: &str = "recording-boundary";
+        let content_type = format!("multipart/form-data; boundary={BOUNDARY}");
+        let body = format!(
+            "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"audio\"; \
+             filename=\"recording\"\r\nContent-Type: {mime}\r\n\r\n{audio}\r\n\
+             --{BOUNDARY}--\r\n"
+        );
+        let response = self
+            .send_raw(Method::POST, path, Some(&content_type), body)
+            .await;
+        answer(response).await
     }
 
     /// For requests a well-behaved app would not send, and to read headers.
@@ -220,4 +237,16 @@ impl Client {
         }
         response
     }
+}
+
+/// The status and the JSON of a response.
+async fn answer(response: Response) -> (StatusCode, Value) {
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let value = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).expect("response body is not JSON")
+    };
+    (status, value)
 }

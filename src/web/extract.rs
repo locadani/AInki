@@ -1,4 +1,4 @@
-//! Axum's `Json`, `Path` and `Query`, refusing a request like everything else does:
+//! Axum's `Json`, `Path`, `Query` and `Multipart`, refusing a request like everything else does:
 //! with `{"error": code}` instead of technical text. Handlers use these.
 
 use axum::{
@@ -57,6 +57,52 @@ where
         match axum::extract::Query::<T>::from_request_parts(parts, state).await {
             Ok(axum::extract::Query(value)) => Ok(Query(value)),
             Err(rejection) => Err(refusal(rejection.status(), rejection.body_text())),
+        }
+    }
+}
+
+/// A form with files, kept in memory. Read it with [`Form::next`].
+pub struct Multipart(pub Form);
+
+pub struct Form(axum::extract::Multipart);
+
+/// One part of a [`Form`].
+pub struct Field<'a>(axum::extract::multipart::Field<'a>);
+
+impl<S: Send + Sync> FromRequest<S> for Multipart {
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, ApiError> {
+        match axum::extract::Multipart::from_request(request, state).await {
+            Ok(form) => Ok(Multipart(Form(form))),
+            Err(rejection) => Err(refusal(rejection.status(), rejection.body_text())),
+        }
+    }
+}
+
+impl Form {
+    pub async fn next(&mut self) -> Result<Option<Field<'_>>, ApiError> {
+        match self.0.next_field().await {
+            Ok(field) => Ok(field.map(Field)),
+            Err(error) => Err(refusal(error.status(), error.body_text())),
+        }
+    }
+}
+
+impl Field<'_> {
+    pub fn name(&self) -> Option<&str> {
+        self.0.name()
+    }
+
+    pub fn content_type(&self) -> Option<&str> {
+        self.0.content_type()
+    }
+
+    /// All of it. Too much for the route's body limit is refused.
+    pub async fn bytes(self) -> Result<Vec<u8>, ApiError> {
+        match self.0.bytes().await {
+            Ok(bytes) => Ok(bytes.into()),
+            Err(error) => Err(refusal(error.status(), error.body_text())),
         }
     }
 }
