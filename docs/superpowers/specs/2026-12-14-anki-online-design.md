@@ -132,17 +132,21 @@ Rules:
 
 ### Adding a card with AI
 
-1. Typed text goes to the server. A recording is uploaded, transcribed and then
-   thrown away (not stored: Claude's call).
+1. The add screen has a "Word" field and a "Sentence" field, each to be typed
+   or spoken; the user fills only what they know. A mic only fills its own
+   field: the recording is uploaded, transcribed into that field and then thrown
+   away (not stored: Claude's call). The text of the two fields goes to the
+   server.
 2. Before **each** AI call the server checks the user's limits.
 3. The server fills the latest standard prompt with the deck's settings and the
-   request, and asks for the three fields. The same call works out the word and
-   sentence from a spoken request.
+   request, and asks for the three fields. From a word alone the model writes
+   the example; from a sentence alone it picks the word; with both, the word may
+   be misspelled and is checked against the sentence.
 4. After each call, a row goes into `ai_costs`, also if the card is later
    discarded. The cost comes from a price list in the server's settings.
    (Claude's call)
-5. The user checks, edits, regenerates or saves. Saving creates one note and
-   two cards.
+5. The user checks, edits, regenerates or saves; corrections are shown. Saving
+   creates one note and two cards.
 
 If the word cannot be worked out, the popup says so. Regenerating shows the new
 version first; accepting it changes the note and keeps both cards' schedules.

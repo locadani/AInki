@@ -245,9 +245,12 @@ Decided while drawing:
   is under "Additional settings". Each study setting has an (i) tooltip that
   also closes on a tap elsewhere.
 - The blue accent stays. All primary buttons are blue.
-- The add screen has a text field and a second, optional field for the word
-  wanted from a sentence. Recording happens on the same screen; there is no
-  separate speaking screen and no sample quote.
+- The add screen is one page with a "Word" field and a "Sentence" field, each
+  to be typed or spoken; the user fills only what they know. A mic only fills
+  its own field. From a word alone the model writes the example; from a
+  sentence alone it picks the word; with both, the word may be misspelled and
+  is checked against the sentence. Corrections are shown. Recording happens on
+  the same screen; there is no separate speaking screen and no sample quote.
 - The check screen says "Heard" for speech and "You typed" for text. Cards
   written by hand show neither, and no Regenerate.
 - Admin tools sit under an "Admin" heading on the account screen.
