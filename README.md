@@ -16,7 +16,7 @@ So I'm rebuilding it as a web app I control. The Java version is kept in [`java_
 
 ## Why Rust
 
-Its ownership model and type system make whole classes of bugs impossible, and it has a mature spaced repetition ecosystem, including [`fsrs-rs`](https://github.com/open-spaced-repetition/fsrs-rs), the Rust implementation of FSRS, the scheduling algorithm Anki itself uses today.
+Rust's ownership model and type system make whole classes of bugs impossible, and it has a mature spaced repetition ecosystem, including [`fsrs-rs`](https://github.com/open-spaced-repetition/fsrs-rs), the Rust implementation of FSRS, the scheduling algorithm Anki itself uses today.
 
 ### How I'm using AI on this project
 
