@@ -314,23 +314,35 @@ async fn a_learning_card_more_than_twenty_minutes_away_waits(pool: PgPool) {
 async fn a_card_shows_its_sides_and_when_each_rating_brings_it_back(pool: PgPool) {
     let (_, a) = user(&pool, "anna").await;
     let turkish = deck(&pool, a, "Turkish", None).await;
-    add_notes(&pool, a, turkish, 1).await;
+    add_notes(&pool, a, turkish, 2).await;
+    let words: Vec<String> =
+        sqlx::query_scalar("select substr(fields->>'Word', 2) from notes order by created_at, id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let [first, second] = [&words[0], &words[1]];
 
     let card = next(&pool, a, turkish, now()).await.unwrap();
 
-    let word = card.front[0].clone();
-    let n = word.strip_prefix('w').unwrap().to_string();
-    assert_eq!(card.front, std::slice::from_ref(&word));
-    assert_eq!(card.back, [format!("t{n}"), format!("e{n}")]);
+    assert_eq!(card.front, [format!("w{first}")]);
+    assert_eq!(card.back, [format!("t{first}"), format!("e{first}")]);
     assert_eq!(card.seen, None);
     assert_eq!(card.previews[..3], [60, 330, 600]);
     // Days are whole ones, however late in the day it is.
     assert!(card.previews[3] >= DAY && card.previews[3] % DAY == 0);
 
+    // A note's reverse card would give its answer away if it came right after:
+    // every Word to Translation card goes first.
+    rate(&pool, a, &card, Rating::Easy, now()).await;
+    let card = next(&pool, a, turkish, now()).await.unwrap();
+    assert_eq!(card.front, [format!("w{second}")]);
     rate(&pool, a, &card, Rating::Easy, now()).await;
     let back = next(&pool, a, turkish, now()).await.unwrap();
-    assert_eq!(back.front, [format!("t{n}")]);
-    assert_eq!(back.back, [word, format!("e{n}")]);
+    assert_eq!(back.front, [format!("t{first}")]);
+    assert_eq!(back.back, [format!("w{first}"), format!("e{first}")]);
+    rate(&pool, a, &back, Rating::Easy, now()).await;
+    let back = next(&pool, a, turkish, now()).await.unwrap();
+    assert_eq!(back.front, [format!("t{second}")]);
 }
 
 #[sqlx::test]

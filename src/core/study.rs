@@ -395,8 +395,10 @@ struct CardRow {
 }
 
 /// The first card of a queue in these decks. Learning cards due by `until`,
-/// review cards due before it, or new cards: the earliest due first, and new
-/// ones in the order they were written.
+/// review cards due before it, or new cards: the earliest due first. Among
+/// cards due at once, and new ones, all Word to Translation cards go before the
+/// reverse ones, so that a note's two do not follow each other, and then in the
+/// order their notes were written.
 async fn first(
     pool: &PgPool,
     user_id: Uuid,
@@ -431,7 +433,7 @@ async fn first(
                  when 'review' then c.state = 'review' and c.due_at < $4
                  else c.state in ('learning', 'relearning') and c.due_at <= $4
              end
-         order by c.due_at, n.created_at, n.id, l.position
+         order by c.due_at, l.position, n.created_at, n.id
          limit 1",
     )
     .bind(user_id)
