@@ -72,3 +72,45 @@ async fn unknown_api_paths_are_not_the_app(pool: PgPool) {
         assert_eq!(body, json!({"error": "not_found"}), "{path}");
     }
 }
+
+async fn header_of(client: &mut common::Client, path: &str, name: &str) -> (u16, Option<String>) {
+    let response = client
+        .send_raw(Method::GET, path, None, String::new())
+        .await;
+    let value = response
+        .headers()
+        .get(name)
+        .map(|value| value.to_str().unwrap().to_string());
+    (response.status().as_u16(), value)
+}
+
+#[sqlx::test]
+async fn the_page_is_never_cached_and_built_files_always(pool: PgPool) {
+    let build = Build::new("caching");
+    fs::create_dir_all(build.0.join("_app/immutable")).unwrap();
+    fs::write(build.0.join("_app/immutable/chunk.js"), "chunk()").unwrap();
+    let mut client = common::Client::serving(pool, build.0.clone());
+    for path in ["/", "/index.html", "/decks/abc"] {
+        assert_eq!(
+            header_of(&mut client, path, "cache-control").await,
+            (200, Some("no-cache".to_string())),
+            "{path}"
+        );
+    }
+    assert_eq!(
+        header_of(&mut client, "/_app/immutable/chunk.js", "cache-control").await,
+        (
+            200,
+            Some("public, max-age=31536000, immutable".to_string())
+        )
+    );
+}
+
+#[sqlx::test]
+async fn a_missing_file_of_the_build_is_not_the_page(pool: PgPool) {
+    let build = Build::new("missing");
+    let mut client = common::Client::serving(pool, build.0.clone());
+    for path in ["/_app/gone.js", "/_app/immutable/gone.js"] {
+        assert_eq!(get(&mut client, path).await.0, 404, "{path}");
+    }
+}
