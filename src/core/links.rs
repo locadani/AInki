@@ -111,11 +111,26 @@ async fn claim(db: &mut PgConnection, kind: LinkKind, token: &str) -> Result<Opt
     .ok_or(Error::DeadLink)
 }
 
+/// Fails with a dead link before anything costly is done for it. `claim`
+/// still decides, atomically.
+async fn check_alive(pool: &PgPool, kind: LinkKind, token: &str) -> Result<()> {
+    let alive: bool = sqlx::query_scalar(
+        "select exists (select 1 from links
+         where token_hash = $1 and kind = $2 and used_at is null and expires_at > now())",
+    )
+    .bind(token::digest(token))
+    .bind(kind.as_str())
+    .fetch_one(pool)
+    .await?;
+    if alive { Ok(()) } else { Err(Error::DeadLink) }
+}
+
 /// Creates the account and returns its id.
 pub async fn accept_invite(pool: &PgPool, token: &str, account: NewAccount) -> Result<Uuid> {
     let username = users::checked_username(&account.username)?;
     password::check_new(&account.password)?;
     let app_language = users::checked_app_language(&account.app_language)?;
+    check_alive(pool, LinkKind::Invite, token).await?;
     let password_hash = password::hash_in_background(account.password.clone()).await?;
 
     let mut tx = pool.begin().await?;
@@ -135,6 +150,7 @@ pub async fn accept_invite(pool: &PgPool, token: &str, account: NewAccount) -> R
 /// Sets the password of the link's user and logs them out everywhere.
 pub async fn use_reset(pool: &PgPool, token: &str, new_password: &str) -> Result<()> {
     password::check_new(new_password)?;
+    check_alive(pool, LinkKind::Reset, token).await?;
     let hash = password::hash_in_background(new_password.to_string()).await?;
 
     let mut tx = pool.begin().await?;

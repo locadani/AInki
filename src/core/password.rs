@@ -1,6 +1,14 @@
-use std::sync::LazyLock;
+use std::{
+    sync::{
+        LazyLock,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
+
+use tokio::sync::Semaphore;
 
 use super::{Error, Result, token};
 
@@ -53,8 +61,32 @@ pub(super) async fn verify_in_background(password: String, stored: Option<String
     .await
 }
 
+/// Each run takes about 19 MiB, so only about one per CPU runs at a time.
+static PERMITS: LazyLock<Semaphore> = LazyLock::new(|| {
+    let cpus = std::thread::available_parallelism().map_or(2, usize::from);
+    Semaphore::new(cpus.max(2))
+});
+
+/// How long a request waits for its turn before it gives up.
+const WAIT: Duration = Duration::from_secs(10);
+
+static WORK_DONE: AtomicUsize = AtomicUsize::new(0);
+
+/// How many times the hashing work has started, for tests.
+pub fn work_done() -> usize {
+    WORK_DONE.load(Ordering::SeqCst)
+}
+
 async fn in_background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T> {
-    tokio::task::spawn_blocking(work)
+    // Too busy is a failure like any other to the person asking.
+    let permit = tokio::time::timeout(WAIT, PERMITS.acquire())
         .await
-        .map_err(|error| Error::Internal(error.to_string()))
+        .map_err(|_| Error::Internal("too many password checks at once".to_string()))?
+        .map_err(|error| Error::Internal(error.to_string()))?;
+    WORK_DONE.fetch_add(1, Ordering::SeqCst);
+    let done = tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| Error::Internal(error.to_string()));
+    drop(permit);
+    done
 }
