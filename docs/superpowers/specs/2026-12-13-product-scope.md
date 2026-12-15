@@ -65,7 +65,8 @@ must be visible and limited.
 - Export decks as Anki files (`.apkg`).
 
 ### AI card creation
-- Input: a word, or a sentence with the target word specified.
+- Input: a word (required, may be misspelled or misheard) and an optional
+  sentence. The model checks the word against the sentence.
 - One word or sentence at a time (no bulk adding for users, because of cost).
 - Two cards per input: translation to word, and word to translation. Both show
   the Explanation on the back: one free-text field holding an example sentence
@@ -86,11 +87,13 @@ must be visible and limited.
 - Text generation and speech-to-text must not depend on one provider or model.
 
 ### Voice
-- The whole request is said in one go ("add *kitap*, from the sentence ...").
+- The add screen has a Word field (required) and an optional Sentence field.
+  Each can be typed or spoken; a mic fills only its own field.
 - The deck decides the card languages, not the language being spoken. Example:
   an Italian-Turkish deck and a user speaking English still gives
   Italian-Turkish cards.
-- The preview shows what was heard and how it was understood.
+- The preview shows what you typed (the word, and the sentence if given) and
+  how it was understood.
 - Typing always works as a fallback.
 - Risk to test early with real recordings: speech recognition misspelling a
   foreign word inside a sentence in another language.
@@ -251,7 +254,8 @@ Decided while drawing:
   checked against it, and the sentence is the example. Corrections are shown.
   Recording happens on the same screen; there is no separate speaking screen
   and no sample quote.
-- The check screen says "Heard" for speech and "You typed" for text. Cards
+- The check screen says "You typed the word ..." (and the sentence, if given),
+  whether it was typed or spoken. Cards
   written by hand show neither, and no Regenerate.
 - Admin tools sit under an "Admin" heading on the account screen.
 - The study explanation is aligned left.
