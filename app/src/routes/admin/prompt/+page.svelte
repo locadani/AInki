@@ -52,10 +52,17 @@
 	}
 
 	let uploading = false;
+	// The server's own limit: a larger file is refused here, unsent.
+	const MAX_BYTES = 65_536;
 
 	async function upload() {
 		const file = chooser?.files?.[0];
 		if (!file || uploading) return;
+		if (file.size > MAX_BYTES) {
+			note = '';
+			failure = 'bad_prompt_file';
+			return;
+		}
 		uploading = true;
 		try {
 			await api('PUT', '/api/admin/prompt', file);

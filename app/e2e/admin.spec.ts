@@ -273,6 +273,25 @@ test('the standard prompt is shown, replaced, and a bad file refused', async ({ 
 	});
 	await expect(alert(page)).toHaveText("This file can't be used.");
 	await expect(region).toContainText('And keep it short.');
+
+	// Too big: refused in the browser, nothing is sent.
+	const sent: string[] = [];
+	page.on('request', (request) => {
+		if (request.method() === 'PUT') sent.push(request.url());
+	});
+	await button(page, 'Upload new prompt').click();
+	const big = page.waitForEvent('filechooser');
+	await dialog(page, 'Replace the prompt?')
+		.getByRole('button', { name: 'Choose file', exact: true })
+		.click();
+	await (await big).setFiles({
+		name: 'big.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.alloc(65_537, 'a')
+	});
+	await expect(alert(page)).toHaveText("This file can't be used.");
+	expect(sent).toEqual([]);
+	await expect(region).toContainText('And keep it short.');
 });
 
 test('feedback is sent from the account screen and read by the admin', async ({
