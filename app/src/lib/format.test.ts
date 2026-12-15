@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { interval, money } from './format';
+import { dollars, dollarsToMicros, interval, money } from './format';
 import { t } from './i18n/index.ts';
 
 describe('money', () => {
@@ -12,6 +12,29 @@ describe('money', () => {
 		[5_000, '$0.01']
 	])('shows %i millionths of a dollar as %s', (micros, shown) => {
 		expect(money(micros)).toBe(shown);
+	});
+});
+
+describe('dollarsToMicros', () => {
+	it.each([
+		['5', 5_000_000],
+		['2.50', 2_500_000],
+		['.5', 500_000],
+		['0.000001', 1],
+		[' 3.', 3_000_000]
+	])('reads %j as %i millionths', (typed, micros) => {
+		expect(dollarsToMicros(typed)).toBe(micros);
+	});
+
+	it.each(['', '.', '1.2.3', '-1', '1e3', 'abc', '0.0000001'])('refuses %j', (typed) => {
+		expect(dollarsToMicros(typed)).toBeNull();
+	});
+});
+
+describe('dollars', () => {
+	it('shows an amount as a field holds it', () => {
+		expect(dollars(1_000_000)).toBe('1.00');
+		expect(dollars(2_500_000)).toBe('2.50');
 	});
 });
 

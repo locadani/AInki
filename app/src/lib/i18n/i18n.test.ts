@@ -30,7 +30,7 @@ const codes = [
 ];
 
 /** The messages the app raises by itself. */
-const appCodes = ['password_mismatch', 'mic_blocked'];
+const appCodes = ['password_mismatch', 'mic_blocked', 'bad_amount', 'bad_days'];
 
 afterEach(() => {
 	setLanguage('en');

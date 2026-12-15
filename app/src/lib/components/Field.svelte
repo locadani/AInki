@@ -12,6 +12,7 @@
 		autocomplete,
 		rows = 3,
 		list,
+		max,
 		readonly = false
 	}: {
 		label: string;
@@ -26,6 +27,8 @@
 		rows?: number;
 		/** The id of a `datalist` with suggestions. */
 		list?: string;
+		/** The latest date of a `date` field. */
+		max?: string;
 		readonly?: boolean;
 	} = $props();
 
@@ -62,6 +65,7 @@
 			{placeholder}
 			{autocomplete}
 			{list}
+			{max}
 			{readonly}
 			oninput={typed}
 		/>

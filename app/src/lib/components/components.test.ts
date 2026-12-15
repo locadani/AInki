@@ -9,6 +9,7 @@ import DeckRow from './DeckRow.svelte';
 import Dialog from './Dialog.svelte';
 import Field from './Field.svelte';
 import Notice from './Notice.svelte';
+import QrCode from './QrCode.svelte';
 import SaveButton from './SaveButton.svelte';
 import ScreenHeader from './ScreenHeader.svelte';
 import Select from './Select.svelte';
@@ -304,5 +305,23 @@ describe('the error page', () => {
 		render(ErrorPage);
 		expect(screen.getByRole('alert').textContent).toBe('Something went wrong. Try again.');
 		expect(document.body.textContent?.trim()).toBe('Something went wrong. Try again.');
+	});
+});
+
+describe('QrCode', () => {
+	it('draws the code itself, with a name for those who cannot see it', () => {
+		render(QrCode, { value: 'https://example.com/invite/abc', label: 'QR code of the link' });
+		const picture = screen.getByRole('img', { name: 'QR code of the link' });
+		expect(picture.tagName.toLowerCase()).toBe('svg');
+		expect(picture.querySelector('path')?.getAttribute('d')).toMatch(/^M\d+ \d+h\d+v1h-\d+z/);
+		expect(document.querySelector('img')).toBeNull();
+	});
+
+	it('draws another code for another text', () => {
+		const { unmount } = render(QrCode, { value: 'one', label: 'code' });
+		const first = screen.getByRole('img').querySelector('path')?.getAttribute('d');
+		unmount();
+		render(QrCode, { value: 'another text altogether', label: 'code' });
+		expect(screen.getByRole('img').querySelector('path')?.getAttribute('d')).not.toBe(first);
 	});
 });

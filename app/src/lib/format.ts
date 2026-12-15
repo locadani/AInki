@@ -3,6 +3,15 @@ export function money(micros: number): string {
 	return `$${(Math.round(micros / 10_000) / 100).toFixed(2)}`;
 }
 
+/** Dollars as typed, like `2.50` or `3`, in millionths; `null` when it is no amount. */
+export function dollarsToMicros(text: string): number | null {
+	const typed = text.trim();
+	return /^(\d+\.?\d{0,6}|\.\d{1,6})$/.test(typed) ? Math.round(Number(typed) * 1_000_000) : null;
+}
+
+/** Millionths of a dollar as a field holds them, rounded to cents: `2.50`. */
+export const dollars = (micros: number): string => (Math.round(micros / 10_000) / 100).toFixed(2);
+
 const SECONDS_PER_DAY = 24 * 60 * 60;
 
 /**

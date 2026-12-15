@@ -52,8 +52,32 @@
 		}
 	});
 
+	let feedbackSent = $state(false);
+	/** What the "Send feedback" popup holds, while it is open. */
+	let feedback = $state<{ message: string; failure: string } | null>(null);
+
+	const sendFeedback = once(async () => {
+		const form = feedback;
+		if (!form) return;
+		form.failure = '';
+		try {
+			await api('POST', '/api/feedback', { message: form.message });
+			if (feedback === form) feedback = null;
+			feedbackSent = true;
+		} catch (caught) {
+			form.failure = code(caught);
+		}
+	});
+
+	function askFeedback() {
+		passwordChanged = false;
+		feedbackSent = false;
+		feedback = { message: '', failure: '' };
+	}
+
 	function askPassword() {
 		passwordChanged = false;
+		feedbackSent = false;
 		change = { current: '', next: '', repeat: '', failure: '' };
 	}
 
@@ -104,8 +128,18 @@
 	<Select label={t('app_language')} options={languages} bind:value={appLanguage} />
 	<Button label={t('change_password')} kind="row" onpress={askPassword} />
 	{#if logOutFailure}<Notice kind="error" text={errorText(logOutFailure)} />{/if}
+	<Button label={t('send_feedback')} kind="row" onpress={askFeedback} />
 	<Button label={t('log_out')} kind="dangerRow" onpress={logOut} />
+	{#if me.is_admin}
+		<h2>{t('admin')}</h2>
+		<Button label={t('users')} kind="row" onpress={() => goto('/admin/users')} />
+		<Button label={t('invite_user')} kind="row" onpress={() => goto('/admin/invite')} />
+		<Button label={t('standard_prompt')} kind="row" onpress={() => goto('/admin/prompt')} />
+		<Button label={t('default_limit')} kind="row" onpress={() => goto('/admin/limit')} />
+		<Button label={t('feedback')} kind="row" onpress={() => goto('/admin/feedback')} />
+	{/if}
 	{#if passwordChanged}<Notice text={t('password_changed')} />{/if}
+	{#if feedbackSent}<Notice text={t('feedback_sent')} />{/if}
 </div>
 
 <div class="bottom">
@@ -120,6 +154,27 @@
 		aria-label={t('close_explanation')}
 		onclick={() => (tipOpen = false)}
 	></button>
+{/if}
+
+{#if feedback}
+	<Dialog
+		title={t('send_feedback')}
+		error={feedback.failure ? errorText(feedback.failure) : undefined}
+		cancelLabel={t('cancel')}
+		oncancel={() => (feedback = null)}
+		confirmLabel={t('send')}
+		onconfirm={sendFeedback}
+	>
+		<Field
+			label={t('your_message')}
+			hideLabel
+			type="textarea"
+			rows={5}
+			maxlength={5000}
+			placeholder={t('feedback_placeholder')}
+			bind:value={feedback.message}
+		/>
+	</Dialog>
 {/if}
 
 {#if change}
@@ -159,6 +214,11 @@
 		flex-direction: column;
 		gap: 10px;
 		padding: 8px 16px;
+	}
+
+	h2 {
+		margin: 8px 0 0;
+		font-size: 19px;
 	}
 
 	.day {

@@ -26,8 +26,8 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 	const request: RequestInit =
 		body === undefined
 			? { method }
-			: body instanceof FormData
-				? // The browser adds the type, and the boundary.
+			: body instanceof FormData || body instanceof Blob
+				? // The browser adds the type, and for a form the boundary.
 					{ method, body }
 				: {
 						method,
@@ -45,6 +45,20 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 	if (response.ok) return answer as T;
 
 	const { error, ...extra } = answer ?? {};
+	if (error === 'not_logged_in') loggedOut();
+	throw new ApiError(typeof error === 'string' ? error : 'failed', extra);
+}
+
+/** A call whose answer is plain text. Anything but a success is an `ApiError`. */
+export async function apiText(path: string): Promise<string> {
+	let response: Response;
+	try {
+		response = await fetch(path);
+		if (response.ok) return await response.text();
+	} catch {
+		throw new ApiError('failed');
+	}
+	const { error, ...extra } = (await response.json().catch(() => null)) ?? {};
 	if (error === 'not_logged_in') loggedOut();
 	throw new ApiError(typeof error === 'string' ? error : 'failed', extra);
 }

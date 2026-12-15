@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { api, ApiError } from './api';
+import { api, apiText, ApiError } from './api';
 
 function answerWith(response: Response | Error) {
 	const fetch = vi.fn(async () => {
@@ -60,5 +60,33 @@ describe('api', () => {
 	])('says "failed" on %s', async (_, response) => {
 		answerWith(response);
 		expect((await failureOf(api('GET', '/api/me'))).code).toBe('failed');
+	});
+});
+
+describe('a file as the body', () => {
+	it('is sent as it is, without a JSON type', async () => {
+		const fetch = answerWith(Response.json({}));
+		const file = new Blob(['Word: %s']);
+		await api('PUT', '/api/admin/prompt', file);
+		const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+		expect(init.body).toBe(file);
+		expect(init.headers).toBeUndefined();
+	});
+});
+
+describe('apiText', () => {
+	it('returns the text of a success', async () => {
+		answerWith(new Response('Word: %s'));
+		expect(await apiText('/api/admin/prompt')).toBe('Word: %s');
+	});
+
+	it('turns an error answer into its code', async () => {
+		answerWith(Response.json({ error: 'not_found' }, { status: 404 }));
+		expect((await failureOf(apiText('/api/admin/prompt'))).code).toBe('not_found');
+	});
+
+	it('is `failed` when nothing answers', async () => {
+		answerWith(new TypeError('offline'));
+		expect((await failureOf(apiText('/api/admin/prompt'))).code).toBe('failed');
 	});
 });
