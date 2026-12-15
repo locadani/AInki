@@ -88,13 +88,13 @@
 		max-width: 440px;
 		margin: auto;
 		padding: 20px;
+		overflow-wrap: anywhere;
 		border-radius: 18px;
 		background: #fff;
 	}
 
 	h2 {
 		margin: 0;
-		overflow-wrap: anywhere;
 		font-size: 20px;
 	}
 

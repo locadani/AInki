@@ -49,6 +49,14 @@ export async function loadMe(): Promise<void> {
 	}
 }
 
+/**
+ * Whether the session is still on. Unlike `session`, which a screen being taken
+ * away still sees as it was, this is right when an ended session takes it away.
+ */
+export function hasSession(): boolean {
+	return localStorage.getItem(HAD_SESSION) !== null;
+}
+
 /** Forgets the user, once their session is over. */
 export function forget(): void {
 	localStorage.removeItem(HAD_SESSION);

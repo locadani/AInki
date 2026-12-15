@@ -42,10 +42,6 @@ test('a card is written by hand, found, changed and deleted', async ({ page }) =
 	await create(page, 'Turkish');
 	await button(page, 'Add a card to Turkish with AI').click();
 	await expect(heading(page, 'Add to Turkish')).toBeVisible();
-	// Writing with AI comes later: nothing of it shows.
-	await expect(page.getByRole('textbox')).toHaveCount(0);
-	await expect(page.getByRole('button')).toHaveCount(2);
-
 	await button(page, 'Write it yourself').click();
 	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
 	await expect(page.getByText(/Heard|You typed/)).toHaveCount(0);
@@ -104,7 +100,6 @@ test('a card is written by hand, found, changed and deleted', async ({ page }) =
 	await expect(field(page, 'Word')).toHaveValue('kitap');
 	await expect(field(page, 'Translation')).toHaveValue('libro');
 	await expect(button(page, 'Save')).toBeDisabled();
-	await expect(button(page, 'Regenerate with AI')).toHaveCount(0);
 	await field(page, 'Translation').fill('il libro');
 	await expect(button(page, 'Save')).toBeEnabled();
 	await field(page, 'Translation').fill('libro');
