@@ -2,6 +2,11 @@
 """Send one OpenAI request and cut the connection after about 1 second.
 
 Needs OPENAI_API_KEY in the environment. Standard library only, no retries.
+
+    python3 cutoff.py           the cut-off request
+    python3 cutoff.py --full    the same request, left to finish: the control. It
+                                prints the usage OpenAI reports, to compare with
+                                what the dashboard shows for the cut-off request.
 """
 import http.client
 import json
@@ -52,12 +57,36 @@ def check_key(auth):
         sys.exit(f"Key/model check failed, nothing was sent. HTTP {response.status}\n{text}")
 
 
+def full(auth):
+    """The same request, with time to finish. Costs up to the amount printed below."""
+    print("FULL RUN, left to finish. Sent:", utc_now(), flush=True)
+    conn = http.client.HTTPSConnection(HOST, timeout=300)
+    conn.request("POST", "/v1/responses", body=json.dumps(BODY),
+                 headers={**auth, "Content-Type": "application/json"})
+    response = conn.getresponse()
+    text = response.read().decode(errors="replace")
+    conn.close()
+    print("Answered:", utc_now(), "HTTP", response.status)
+    if response.status != 200:
+        sys.exit(text)
+    usage = json.loads(text).get("usage", {})
+    print("usage:", json.dumps(usage))
+    cost = (usage.get("input_tokens", 0) * INPUT_PRICE
+            + usage.get("output_tokens", 0) * OUTPUT_PRICE) / 1_000_000
+    print(f"Cost by the list price: ${cost:.6f}")
+    print("Now compare the dashboard's Requests, Input tokens and Output tokens "
+          "with this usage.")
+
+
 def main():
     key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not key:
         sys.exit("OPENAI_API_KEY is not set. Nothing was sent.")
     auth = {"Authorization": "Bearer " + key}
     check_key(auth)
+
+    if "--full" in sys.argv:
+        return full(auth)
 
     # One token per byte is more than the real count; 50 covers message formatting.
     max_input = len(PROMPT.encode()) + 50

@@ -82,10 +82,22 @@ full answer costs at most $0.002018) and cut the connection after 1.0 s, on 2026
 at 16:48 UTC, in a separate OpenAI project. Do not rerun it before reading the result,
 or the numbers mix.
 
-Result so far: Spend shows $0.00 on 2026-12-15. That alone is not conclusive (Spend may
-show zero for small amounts). Read Analytics > Usage for that project, Dec 14 UTC:
-Requests, Input tokens, Output tokens:
-- all zero after 24 hours: probably not billed;
+Result so far: on 2026-12-15 at about 09:40 UTC (17 hours after the cut) Analytics >
+Usage of the test project, Dec 9 to 15, showed 0 requests, 0 input tokens and 0 output
+tokens, and Spend showed $0.00. That points to "not billed", but it is not final:
+less than 24 hours had passed, and the dashboard had never shown any request of this
+project, so it could also lag or be reading the wrong project.
+
+To settle it:
+1. After 16:48 UTC on 2026-12-15, read the same three numbers again.
+2. Then run `python3 cutoff.py --full`: the same request left to finish (at most about
+   $0.002). It prints the usage OpenAI reports. If the dashboard then shows that
+   request, it does read this project, and the earlier zero means the cut-off request was
+   not counted. If it shows nothing for the full run too, the dashboard is not a
+   usable check.
+
+Reading the numbers:
+- all zero after 24 hours, with the full run showing up: not billed;
 - input only: billed for input;
 - output in the tens or hundreds: billed up to about the cut;
 - output in the thousands: billed in full.
