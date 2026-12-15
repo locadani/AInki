@@ -41,7 +41,8 @@ pub async fn apkg(pool: &PgPool, user_id: Uuid, deck_id: Uuid) -> Result<(String
         start_hour: user.day_start_hour as u32,
     };
     let data = Data::load(pool, user_id, deck_id, &tree).await?;
-    let name = file_name(&data.decks[0].path);
+    let root = data.decks.first().ok_or(Error::NotFound)?;
+    let name = file_name(&root.path);
 
     // The collection is made in a private directory that goes away, whatever
     // happens next.
@@ -439,6 +440,11 @@ async fn write_collection(
         let Some(kind) = types.get(&note.type_id) else {
             continue;
         };
+        let (Some(&model_id), Some(&deck_id)) =
+            (model_ids.get(&note.type_id), deck_ids.get(&note.deck_id))
+        else {
+            continue;
+        };
         let note_id = note_ids.at(note.created_at);
         let stored: Vec<String> = kind
             .fields
@@ -457,7 +463,7 @@ async fn write_collection(
         )
         .bind(note_id)
         .bind(guid(note.id))
-        .bind(model_ids[&note.type_id])
+        .bind(model_id)
         .bind(note.created_at.timestamp())
         .bind(stored.join("\x1f"))
         .bind(plain)
@@ -477,7 +483,7 @@ async fn write_collection(
             )
             .bind(card_id)
             .bind(note_id)
-            .bind(deck_ids[&note.deck_id])
+            .bind(deck_id)
             .bind(card.ord as i64)
             .bind(changed)
             .bind(row.kind)
@@ -526,7 +532,9 @@ async fn write_collection(
     }
     let mut models_json = Map::new();
     for kind in &data.types {
-        let id = model_ids[&kind.id];
+        let Some(&id) = model_ids.get(&kind.id) else {
+            continue;
+        };
         models_json.insert(id.to_string(), model_json(kind, id, FIRST_DECK, now));
     }
     let conf = json!({
