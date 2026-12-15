@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared: ScreenHeader</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3b36c9}a:hover{color:#2a2699}
+button,input,textarea{font-family:inherit;color:inherit}
+button{cursor:pointer;border:0}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #f0a92e;outline-offset:2px}
+</style>
+</helmet>
+<div style="display:flex;align-items:center;gap:8px;padding:12px 12px 8px">
+<button onClick="{{ back }}" aria-label="{{ backLabel }}" style="flex:none;width:44px;height:44px;border-radius:12px;background:transparent;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<h1 style="margin:0;font-size:20px">{{ title }}</h1><sc-if value="{{ hasMenu }}" hint-placeholder-val="{{ false }}"><button onClick="{{ menu }}" aria-label="Deck options" style="margin-left:auto;flex:none;width:44px;height:44px;border-radius:12px;background:transparent;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></svg></button></sc-if></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"title": {"editor": null}, "backLabel": {"editor": null}, "onBack": {"editor": null}, "onMenu": {"editor": null}, "$preview": {"width": 390, "height": 64}}'>
+class Component extends DCLogic {
+renderVals() {
+const p = this.props;
+return { title: p.title || 'Title', backLabel: p.backLabel || 'Back', hasMenu: !!p.onMenu,
+back: () => { if (p.onBack) p.onBack(); }, menu: () => { if (p.onMenu) p.onMenu(); } };
+}
+}
+</script>
+</body>
+</html>

@@ -1,21 +1,50 @@
+mod account;
+mod admin;
+mod ai;
 mod auth;
 mod decks;
+pub mod error;
+mod export;
+pub mod extract;
+mod notes;
+pub mod session;
+mod study;
 
-use axum::{
-    extract::State,
-    http::StatusCode,
-    Json,
-};
+use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::get};
+use serde_json::{Value, json};
 
-use sqlx::{
-    sqlite::SqlitePool,
-};
+use crate::{AppState, core};
+use error::ApiError;
 
-// pub use ... allows the other mods to use these values
-pub use auth::{login, login_page, logout, me, verify_user_and_redirect};
-pub use decks::{create_deck, delete_deck, list_decks, update_deck_name};
+/// The routes under `/api`.
+pub(crate) fn router() -> Router<AppState> {
+    Router::new()
+        .route("/health", get(health))
+        .merge(auth::router())
+        .merge(account::router())
+        .merge(decks::router())
+        .merge(notes::router())
+        .merge(ai::router())
+        .merge(study::router())
+        .merge(export::router())
+        .merge(admin::router())
+        .fallback(not_found)
+        // Applies to the routes above it, so it stays last.
+        .method_not_allowed_fallback(method_not_allowed)
+}
 
-pub async fn count_users(State(pool): State<SqlitePool>) -> Result<Json<u16>, (StatusCode, String)> {
-    let outcome: u16 = crate::core::count_users(&pool).await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?; // ? is returning the Err(...) as it sees it (Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())))
-    Ok(Json(outcome))
+async fn health() -> Json<Value> {
+    Json(json!({}))
+}
+
+pub(crate) async fn not_found() -> ApiError {
+    core::Error::NotFound.into()
+}
+
+/// The app never uses a wrong method, so this has no message of its own.
+async fn method_not_allowed() -> impl IntoResponse {
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        Json(json!({"error": "failed"})),
+    )
 }

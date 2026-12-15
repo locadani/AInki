@@ -1,15 +1,13 @@
-use sqlx::sqlite::SqlitePool;
+use sqlx::PgPool;
 
-pub async fn connect() -> Result<SqlitePool, Box<dyn std::error::Error>> {
-    // Connections pool to db
-    let pool = SqlitePool::connect("sqlite://anki.db?mode=rwc").await?; // pool is pointer to the pool
-    sqlx::migrate!().run(&pool).await?; // question mark returns error if there is a failure, since it is not handled
+use super::Result;
+
+/// Opens the connection pool and brings the database schema up to date.
+pub async fn connect(url: &str) -> Result<PgPool> {
+    let pool = PgPool::connect(url).await?;
+    sqlx::migrate!()
+        .run(&pool)
+        .await
+        .map_err(sqlx::Error::from)?;
     Ok(pool)
-}
-
-pub async fn count_users(pool: &SqlitePool) -> Result<u16, sqlx::Error> {
-    let query = sqlx::query_scalar("SELECT COUNT(*) FROM users");
-    let outcome: u16 = query.fetch_one(pool) // returns a Future, which require to be run
-      .await?; // await runs the actual fetch. Since in async fn, only this fn is blocked, the rest is not (handled by tokio)
-    Ok(outcome)
 }

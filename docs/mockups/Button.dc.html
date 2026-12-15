@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared: Button</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3b36c9}a:hover{color:#2a2699}
+button,input,textarea{font-family:inherit;color:inherit}
+button{cursor:pointer;border:0}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #f0a92e;outline-offset:2px}
+</style>
+</helmet>
+<button onClick="{{ press }}" disabled="{{ off }}" aria-label="{{ label }}" style="width:100%;min-height:52px;border-radius:12px;padding:0 14px;display:flex;align-items:center;justify-content:{{ align }};background:{{ bg }};color:{{ fg }};border:{{ border }};font-size:17px;font-weight:700;text-decoration:{{ underline }};opacity:{{ fade }}"><sc-if value="{{ is_trash }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg></sc-if><sc-if value="{{ is_refresh }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></svg></sc-if><sc-if value="{{ is_save }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /><path d="M7 3v4a1 1 0 0 0 1 1h7" /></svg></sc-if><sc-if value="{{ showText }}" hint-placeholder-val="{{ true }}">{{ label }}</sc-if></button>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"label": {"editor": null}, "kind": {"editor": null}, "icon": {"editor": null}, "disabled": {"editor": null}, "onPress": {"editor": null}, "$preview": {"width": 390, "height": 52}}'>
+class Component extends DCLogic {
+renderVals() {
+const p = this.props;
+// Every button's look, by kind: background, text colour, border, alignment, underline.
+const line = '1.5px solid #c9d0dc';
+const kinds = {
+primary: ['#3b36c9', '#fff', 'none', 'center', 'none'],
+secondary: ['#fff', '#14213d', line, 'center', 'none'],
+danger: ['#b42318', '#fff', 'none', 'center', 'none'],
+dangerOutline: ['#fff', '#b42318', line, 'center', 'none'],
+link: ['transparent', '#3b36c9', 'none', 'center', 'none'],
+underlined: ['transparent', '#3b36c9', 'none', 'center', 'underline'],
+row: ['#fff', '#14213d', line, 'flex-start', 'none'],
+dangerRow: ['#fff', '#b42318', line, 'flex-start', 'none'],
+menu: ['#fff', '#14213d', 'none', 'flex-start', 'none'],
+dangerMenu: ['#fff', '#b42318', 'none', 'flex-start', 'none']
+};
+const k = kinds[p.kind] || kinds.primary;
+return {
+bg: k[0], fg: k[1], border: k[2], align: k[3], underline: k[4],
+label: p.label || 'Button', off: !!p.disabled, fade: p.disabled ? '0.4' : '1',
+is_trash: p.icon === 'trash', is_refresh: p.icon === 'refresh', is_save: p.icon === 'save', showText: !p.icon,
+press: () => { if (p.onPress) p.onPress(); }
+};
+}
+}
+</script>
+</body>
+</html>

@@ -16,6 +16,8 @@ build/
 bin/
 !**/src/main/**/bin/
 !**/src/test/**/bin/
+# Rust's extra programs
+!src/bin/
 
 ### IntelliJ IDEA ###
 .idea
@@ -42,3 +44,14 @@ out/
 
 # SQLite DBs
 *.db
+
+# Local settings and the web app build
+.env
+app/node_modules
+app/build
+app/.svelte-kit
+app/test-results
+app/playwright-report
+
+# macOS
+.DS_Store

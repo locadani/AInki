@@ -1,0 +1,326 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+import { alert, button, field, heading, join, newName, PASSWORD, sql } from './helpers';
+
+const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
+const text = (page: Page, value: string) => page.getByText(value, { exact: true });
+
+/** The admin `owner`, logged in on the account screen. */
+async function admin(page: Page) {
+	await page.goto('/login');
+	await field(page, 'Username').fill('owner');
+	await field(page, 'Password').fill(PASSWORD);
+	await button(page, 'Log in').click();
+	await expect(heading(page, 'Decks')).toBeVisible();
+	await button(page, 'Account').click();
+	await expect(heading(page, 'Account')).toBeVisible();
+}
+
+/** A second browser, as another person. */
+async function another(browser: Browser) {
+	const context = await browser.newContext({
+		viewport: { width: 390, height: 844 },
+		locale: 'en-GB',
+		timezoneId: 'Europe/Zurich'
+	});
+	return { context, page: await context.newPage() };
+}
+
+/** Invites somebody through the screen and has them accept in a second context. */
+async function invited(page: Page, browser: Browser): Promise<string> {
+	await button(page, 'Invite a user').click();
+	await button(page, 'Create invitation').click();
+	const url = await page.locator('.url').innerText();
+	const { context, page: guest } = await another(browser);
+	const username = newName();
+	await guest.goto(url.replace(/^https?:\/\/[^/]+/, ''));
+	await field(guest, 'Username').fill(username);
+	await field(guest, 'Password').fill(PASSWORD);
+	await field(guest, 'Repeat password').fill(PASSWORD);
+	await button(guest, 'Create account').click();
+	await expect(heading(guest, 'Decks')).toBeVisible();
+	await context.close();
+	await button(page, 'Back to account').click();
+	return username;
+}
+
+test('only the admin has the admin screens', async ({ page }) => {
+	await join(page);
+	await expect(heading(page, 'Admin')).toHaveCount(0);
+	await expect(button(page, 'Invite a user')).toHaveCount(0);
+	for (const path of ['users', 'users/x', 'invite', 'limit', 'prompt', 'feedback']) {
+		await page.goto(`/admin/${path}`);
+		await expect(alert(page)).toHaveText('Something went wrong. Try again.');
+		await expect(heading(page, 'Users')).toHaveCount(0);
+	}
+});
+
+test('an invitation has a link and a QR code, and the person who follows it is listed', async ({
+	page,
+	browser
+}) => {
+	await admin(page);
+	await button(page, 'Invite a user').click();
+	await expect(heading(page, 'Invite a user')).toBeVisible();
+	await field(page, 'Link expires after (days)').fill('3');
+	await button(page, 'Create invitation').click();
+	const url = await page.locator('.url').innerText();
+	expect(url).toMatch(/^http:\/\/127\.0\.0\.1:3501\/invite\/.+/);
+	await expect(page.getByRole('img', { name: 'QR code of the invitation link' })).toBeVisible();
+	await expect(page.getByText(/^Works once\. Expires on /)).toBeVisible();
+
+	const { context, page: guest } = await another(browser);
+	const username = newName();
+	await guest.goto(url);
+	await field(guest, 'Username').fill(username);
+	await field(guest, 'Password').fill(PASSWORD);
+	await field(guest, 'Repeat password').fill(PASSWORD);
+	await button(guest, 'Create account').click();
+	await expect(heading(guest, 'Decks')).toBeVisible();
+	await context.close();
+
+	await button(page, 'Back to account').click();
+	await button(page, 'Users').click();
+	await expect(page.getByRole('button', { name: new RegExp(`^${username}`) })).toBeVisible();
+	// The link worked once.
+	const { page: again } = await another(browser);
+	await again.goto(url);
+	await expect(text(again, 'This link no longer works. Ask for a new one.')).toBeVisible();
+});
+
+test('the user list is searched, filtered and ordered', async ({ page, browser }) => {
+	await admin(page);
+	const first = await invited(page, browser);
+	const second = await invited(page, browser);
+	sql(`update users set suspended = true where username = '${second}'`);
+	await button(page, 'Users').click();
+	const names = page.locator('main button b').filter({ hasText: /^user-|^owner$/ });
+
+	await expect(page.getByRole('button', { name: new RegExp(`^${first}`) })).toBeVisible();
+	await field(page, 'Search users').fill(first.toUpperCase());
+	await expect(names).toHaveText([first]);
+	await field(page, 'Search users').fill('');
+
+	await page.getByLabel('Show', { exact: true }).selectOption({ label: 'Suspended' });
+	await expect(names).toHaveText([second]);
+	await expect(page.getByRole('button', { name: new RegExp(`^${second} Suspended`) })).toBeVisible();
+	await page.getByLabel('Show', { exact: true }).selectOption({ label: 'Active' });
+	await expect(page.getByRole('button', { name: new RegExp(`^${second}`) })).toHaveCount(0);
+	await field(page, 'Search users').fill('zzzz-nobody');
+	await expect(text(page, 'No users match.')).toBeVisible();
+	await field(page, 'Search users').fill('');
+
+	await page.getByLabel('Show', { exact: true }).selectOption({ label: 'All users' });
+	await page.getByLabel('Order by', { exact: true }).selectOption({ label: 'Name' });
+	const listed = await names.allInnerTexts();
+	expect(listed).toEqual([...listed].sort((a, b) => a.localeCompare(b)));
+	await page.getByLabel('Order by', { exact: true }).selectOption({ label: 'Lowest cost' });
+	await expect(names.first()).toBeVisible();
+});
+
+test('the period steps back, and "of" shows for the running day and month only', async ({
+	page
+}) => {
+	await admin(page);
+	await button(page, 'Users').click();
+	const later = button(page, 'Later');
+	await expect(page.getByRole('button', { name: /^owner/ })).toContainText('of $1.00');
+	await expect(later).toBeDisabled();
+	await button(page, 'Earlier').click();
+	await expect(later).toBeEnabled();
+	await expect(page.getByRole('button', { name: /^owner/ })).not.toContainText('of');
+	await later.click();
+	await expect(later).toBeDisabled();
+	await button(page, 'Day').click();
+	await expect(page.getByRole('button', { name: /^owner/ })).toContainText('of $0.05');
+	await button(page, 'Week').click();
+	await expect(page.getByRole('button', { name: /^owner/ })).not.toContainText('of');
+	await button(page, 'Year').click();
+	await expect(page.getByRole('button', { name: /^owner/ })).not.toContainText('of');
+	await button(page, 'Custom').click();
+	await expect(field(page, 'From')).toBeVisible();
+	await expect(button(page, 'Earlier')).toHaveCount(0);
+});
+
+test('the limits: the default, and one of a person', async ({ page, browser }) => {
+	await admin(page);
+	const username = await invited(page, browser);
+
+	await button(page, 'Default AI limit').click();
+	await expect(field(page, 'Monthly limit ($)')).toHaveValue('1.00');
+	await expect(text(page, 'Daily limit: $0.05 (5% of the month)')).toBeVisible();
+	await expect(button(page, 'Save')).toBeDisabled();
+	await field(page, 'Monthly limit ($)').fill('4');
+	await expect(text(page, 'Daily limit: $0.20 (5% of the month)')).toBeVisible();
+	await button(page, 'Save').click();
+	await expect(heading(page, 'Account')).toBeVisible();
+	await button(page, 'Default AI limit').click();
+	await expect(field(page, 'Monthly limit ($)')).toHaveValue('4.00');
+	await button(page, 'Back to account').click();
+
+	await button(page, 'Users').click();
+	await page.getByRole('button', { name: new RegExp(`^${username}`) }).click();
+	await expect(heading(page, username)).toBeVisible();
+	await expect(page.getByText('This month')).toBeVisible();
+	await expect(page.getByText('$0.00 of $4.00')).toBeVisible();
+	await expect(field(page, 'Monthly limit ($)')).toHaveValue('');
+	await expect(field(page, 'Monthly limit ($)')).toHaveAttribute('placeholder', 'Default: $4.00');
+	await field(page, 'Monthly limit ($)').fill('2.50');
+	await button(page, 'Save limit').click();
+	await expect(text(page, 'Limit saved')).toBeVisible();
+	await expect(page.getByText('$0.00 of $2.50')).toBeVisible();
+	await expect(text(page, 'Daily limit: $0.13 (5% of the month)')).toBeVisible();
+	expect(
+		sql(`select monthly_limit_micros from users where username = '${username}'`)
+	).toBe('2500000');
+
+	// Empty again: the default is used.
+	await field(page, 'Monthly limit ($)').fill('');
+	await button(page, 'Save limit').click();
+	await expect(page.getByText('$0.00 of $4.00')).toBeVisible();
+	await field(page, 'Monthly limit ($)').fill('1.2.3');
+	await button(page, 'Save limit').click();
+	await expect(alert(page)).toHaveText('Enter an amount like 5.00.');
+	await expect(field(page, 'Monthly limit ($)')).toHaveValue('1.2.3');
+});
+
+// The default is the same for every test: the others expect $1.00.
+test.afterAll(() => sql('update app_settings set default_monthly_limit_micros = 1000000'));
+
+test('suspending asks first, and reactivating needs no question', async ({ page, browser }) => {
+	await admin(page);
+	const username = await invited(page, browser);
+	await button(page, 'Users').click();
+	await page.getByRole('button', { name: new RegExp(`^${username}`) }).click();
+	await button(page, 'Suspend user').click();
+	const popup = dialog(page, `Suspend ${username}?`);
+	await expect(popup).toContainText('They can no longer use the app.');
+	await popup.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(popup).toHaveCount(0);
+	expect(sql(`select suspended from users where username = '${username}'`)).toBe('f');
+
+	await button(page, 'Suspend user').click();
+	await popup.getByRole('button', { name: 'Suspend', exact: true }).dblclick();
+	await expect(button(page, 'Reactivate user')).toBeVisible();
+	await expect(page.getByText('Suspended', { exact: true })).toBeVisible();
+	expect(sql(`select suspended from users where username = '${username}'`)).toBe('t');
+
+	await button(page, 'Reactivate user').click();
+	await expect(button(page, 'Suspend user')).toBeVisible();
+	expect(sql(`select suspended from users where username = '${username}'`)).toBe('f');
+});
+
+test('a reset link works once for the user', async ({ page, browser }) => {
+	await admin(page);
+	const username = await invited(page, browser);
+	await button(page, 'Users').click();
+	await page.getByRole('button', { name: new RegExp(`^${username}`) }).click();
+	await button(page, 'Create password reset link').click();
+	const url = await page.locator('.url').innerText();
+	expect(url).toMatch(/^http:\/\/127\.0\.0\.1:3501\/reset\/.+/);
+
+	const { context, page: guest } = await another(browser);
+	await guest.goto(url);
+	await field(guest, 'New password').fill('another-pass1');
+	await field(guest, 'Repeat new password').fill('another-pass1');
+	await button(guest, 'Save password').click();
+	await expect(text(guest, 'New password saved. Log in with it.')).toBeVisible();
+	await context.close();
+});
+
+test('the standard prompt is shown, replaced, and a bad file refused', async ({ page }, info) => {
+	await admin(page);
+	await button(page, 'Standard prompt').click();
+	await expect(heading(page, 'Standard prompt')).toBeVisible();
+	const region = page.getByRole('region', { name: 'Current prompt' });
+	await expect(region).toContainText('THE REQUEST');
+
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		button(page, 'Download current prompt').click()
+	]);
+	const saved = info.outputPath('prompt.txt');
+	await download.saveAs(saved);
+	expect(readFileSync(saved, 'utf8')).toContain('THE REQUEST');
+	await expect(text(page, 'Prompt downloaded')).toBeVisible();
+
+	await button(page, 'Upload new prompt').click();
+	await expect(dialog(page, 'Replace the prompt?')).toBeVisible();
+	const chooser = page.waitForEvent('filechooser');
+	await dialog(page, 'Replace the prompt?')
+		.getByRole('button', { name: 'Choose file', exact: true })
+		.click();
+	await (await chooser).setFiles({
+		name: 'prompt.txt',
+		mimeType: 'text/plain',
+		// The standard one with a line more: the other tests need its placeholders.
+		buffer: Buffer.from(`${readFileSync(saved, 'utf8')}\nAnd keep it short.\n`)
+	});
+	await expect(text(page, 'New prompt uploaded')).toBeVisible();
+	await expect(region).toContainText('And keep it short.');
+
+	await button(page, 'Upload new prompt').click();
+	const bad = page.waitForEvent('filechooser');
+	await dialog(page, 'Replace the prompt?')
+		.getByRole('button', { name: 'Choose file', exact: true })
+		.click();
+	await (await bad).setFiles({
+		name: 'bad.txt',
+		mimeType: 'text/plain',
+		// Not text: a control character.
+		buffer: Buffer.from([0x00, 0x01, 0x02])
+	});
+	await expect(alert(page)).toHaveText("This file can't be used.");
+	await expect(region).toContainText('And keep it short.');
+
+	// Too big: refused in the browser, nothing is sent.
+	const sent: string[] = [];
+	page.on('request', (request) => {
+		if (request.method() === 'PUT') sent.push(request.url());
+	});
+	await button(page, 'Upload new prompt').click();
+	const big = page.waitForEvent('filechooser');
+	await dialog(page, 'Replace the prompt?')
+		.getByRole('button', { name: 'Choose file', exact: true })
+		.click();
+	await (await big).setFiles({
+		name: 'big.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.alloc(65_537, 'a')
+	});
+	await expect(alert(page)).toHaveText("This file can't be used.");
+	expect(sent).toEqual([]);
+	await expect(region).toContainText('And keep it short.');
+});
+
+test('feedback is sent from the account screen and read by the admin', async ({
+	page,
+	browser
+}) => {
+	const { context, page: member } = await another(browser);
+	const username = await join(member);
+	await button(member, 'Account').click();
+	await button(member, 'Send feedback').click();
+	await expect(dialog(member, 'Send feedback')).toBeVisible();
+	await dialog(member, 'Send feedback').getByRole('button', { name: 'Send', exact: true }).click();
+	await expect(dialog(member, 'Send feedback').getByRole('alert')).toHaveText(
+		'Fill in all the fields.'
+	);
+	await field(member, 'Your message').fill('The microphone did not hear me.');
+	await dialog(member, 'Send feedback')
+		.getByRole('button', { name: 'Send', exact: true })
+		.dblclick();
+	await expect(text(member, 'Feedback sent')).toBeVisible();
+	await expect(dialog(member, 'Send feedback')).toHaveCount(0);
+	await context.close();
+	expect(sql(`select count(*) from feedback f join users u on u.id = f.user_id where u.username = '${username}'`)).toBe('1');
+
+	await admin(page);
+	await button(page, 'Feedback').click();
+	await expect(heading(page, 'Feedback')).toBeVisible();
+	const message = page.locator('div', { hasText: username }).filter({
+		hasText: 'The microphone did not hear me.'
+	});
+	await expect(message.last()).toBeVisible();
+});

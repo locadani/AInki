@@ -1,82 +1,128 @@
-use askama::Template;
-use axum::{
-    extract::{Form, Path, State}, http::StatusCode, response::{Html, Redirect},
+//! Decks, their settings, and the languages a deck can use.
+
+use axum::{Router, extract::State, routing::get};
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use super::{
+    error::ApiError,
+    extract::{Json, Path},
+    session::AuthUser,
 };
-use sqlx::{
-    sqlite::SqlitePool,
+use crate::{
+    AppState,
+    core::{decks, languages, study},
 };
 
-use crate::core::{AddExistingDeckFailureReason::{DatabaseError, EmptyFormattedName, ExistingDeck}, DeleteExistingDeckFailureReason, UpdateExistingDeckFailureReason};
-
-use super::auth::AuthUser;
-
-#[derive(serde::Deserialize)]
-pub struct DeckInfo {
-    deck_name: String,
+pub(super) fn router() -> Router<AppState> {
+    Router::new()
+        .route("/languages", get(all_languages))
+        .route("/decks", get(list).post(create))
+        .route("/decks/{id}", get(deck).patch(rename).delete(delete))
+        .route("/decks/{id}/settings", get(settings).put(save_settings))
 }
 
-#[derive(Template)] // given the code in the template, at compile time generate the Rust code that will build the page at runtime
-#[template(path = "decks.html")]
-struct DecksTemplate<'a> { // 'a indicates that the struct must not live longer than the owner of the value of the fields with marked with 'a 
-    decks: &'a [crate::core::Deck], 
+async fn all_languages(
+    _: AuthUser,
+    State(state): State<AppState>,
+) -> Result<axum::Json<Vec<languages::Language>>, ApiError> {
+    Ok(axum::Json(languages::list(&state.pool).await?))
 }
 
-pub async fn create_deck(State(pool): State<SqlitePool>, auth: AuthUser, deck_info: Form<DeckInfo>) -> Result<Redirect, (StatusCode, String)>{
-    crate::core::create_deck(&pool, auth.user_id, &deck_info.deck_name)
-        .await
-        .map_err(|e| {
-                match e {
-                    DatabaseError(db_error) => (StatusCode::INTERNAL_SERVER_ERROR, db_error.to_string()),
-                    ExistingDeck => (StatusCode::CONFLICT, format!("Deck with name {} already exists", deck_info.deck_name)),
-                    EmptyFormattedName => (StatusCode::BAD_REQUEST, "Provided name results in only spaces".to_string())
-                }
-            }
-        )?;
-    Ok(Redirect::to("/decks")) //now we redirect to keep it simple. we will have to introduce htmx to only refersh the list of decks, instead of refreshing the whole page
+/// A deck in the list, with what it has to study today.
+#[derive(Serialize)]
+struct DeckRow {
+    #[serde(flatten)]
+    deck: decks::Deck,
+    counts: study::Counts,
 }
 
-// library to integrate Askama and axum https://askama.rs/en/stable/frameworks.html
-pub async fn list_decks(State(pool): State<SqlitePool>, auth: AuthUser) -> Result<Html<String>, (StatusCode, String)>{
-    let result = crate::core::list_decks(&pool, auth.user_id)
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-    let template = DecksTemplate {
-        decks: &result,
-    };
-
-    // like logout
-    let decks_list_page = template.render();
-    match decks_list_page {
-        Ok(decks_list_page) => Ok(Html(decks_list_page)),
-        Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
-    }
+async fn list(
+    user: AuthUser,
+    State(state): State<AppState>,
+) -> Result<axum::Json<Vec<DeckRow>>, ApiError> {
+    let decks = decks::list(&state.pool, user.id).await?;
+    let counts = study::counts(&state.pool, user.id, Utc::now()).await?;
+    let rows = decks.into_iter().map(|deck| DeckRow {
+        // A deck made just now has nothing in it yet.
+        counts: counts.get(&deck.id).copied().unwrap_or_default(),
+        deck,
+    });
+    Ok(axum::Json(rows.collect()))
 }
 
-pub async fn update_deck_name(State(pool): State<SqlitePool>, Path(deck_id): Path<i64>, auth: AuthUser, deck_info: Form<DeckInfo>) -> Result<Redirect, (StatusCode, String)> {
-        crate::core::update_deck_name(&pool, auth.user_id, deck_id, &deck_info.deck_name)
-        .await
-        .map_err(|e| {
-                match e {
-                    UpdateExistingDeckFailureReason::DatabaseError(db_error) => (StatusCode::INTERNAL_SERVER_ERROR, db_error.to_string()),
-                    UpdateExistingDeckFailureReason::UserHasNoSuchDeck => (StatusCode::NOT_FOUND, format!("Deck with name {} not found", deck_info.deck_name)),
-                    UpdateExistingDeckFailureReason::ExistingDeckName => (StatusCode::CONFLICT, format!("Deck with name {} already exists", deck_info.deck_name)),
-                    UpdateExistingDeckFailureReason::EmptyFormattedName => (StatusCode::BAD_REQUEST, "Provided name results in only spaces".to_string())
-                }
-            }
-        )?;
-    Ok(Redirect::to("/decks")) 
+async fn create(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Json(new): Json<decks::NewDeck>,
+) -> Result<axum::Json<Value>, ApiError> {
+    let id = decks::create(&state.pool, user.id, new).await?;
+    Ok(axum::Json(json!({ "id": id })))
 }
 
-pub async fn delete_deck(State(pool): State<SqlitePool>, Path(deck_id): Path<i64>, auth: AuthUser) -> Result<Redirect, (StatusCode, String)> {
-        crate::core::delete_deck(&pool, auth.user_id, deck_id)
-        .await
-        .map_err(|e| {
-                match e {
-                    DeleteExistingDeckFailureReason::DatabaseError(db_error) => (StatusCode::INTERNAL_SERVER_ERROR, db_error.to_string()),
-                    DeleteExistingDeckFailureReason::UserHasNoSuchDeck => (StatusCode::NOT_FOUND, "Deck not found".to_string())
-                }
-            }
-        )?;
-    Ok(Redirect::to("/decks")) 
+/// One deck, with the codes of the languages it uses.
+#[derive(Serialize)]
+struct DeckPage {
+    #[serde(flatten)]
+    deck: decks::Deck,
+    learning: String,
+    starting: String,
+}
+
+async fn deck(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<axum::Json<DeckPage>, ApiError> {
+    let deck = decks::owned(&state.pool, user.id, id).await?;
+    let (learning, starting) = decks::languages_of(&state.pool, user.id, id).await?;
+    Ok(axum::Json(DeckPage {
+        deck,
+        learning: learning.code,
+        starting: starting.code,
+    }))
+}
+
+#[derive(Deserialize)]
+struct Rename {
+    name: String,
+}
+
+async fn rename(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(form): Json<Rename>,
+) -> Result<axum::Json<Value>, ApiError> {
+    decks::rename(&state.pool, user.id, id, &form.name).await?;
+    Ok(axum::Json(json!({})))
+}
+
+async fn delete(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<axum::Json<Value>, ApiError> {
+    decks::delete(&state.pool, user.id, id).await?;
+    Ok(axum::Json(json!({})))
+}
+
+async fn settings(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<axum::Json<decks::Settings>, ApiError> {
+    Ok(axum::Json(decks::settings(&state.pool, user.id, id).await?))
+}
+
+async fn save_settings(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(settings): Json<decks::Settings>,
+) -> Result<axum::Json<Value>, ApiError> {
+    decks::save_settings(&state.pool, user.id, id, settings).await?;
+    Ok(axum::Json(json!({})))
 }

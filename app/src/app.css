@@ -1,0 +1,82 @@
+:root {
+	--page: #f3f5f8;
+	--ink: #14213d;
+	--muted: #56627a;
+	--accent: #3b36c9;
+	--accent-hover: #2a2699;
+	--danger: #b42318;
+	--border: #c9d0dc;
+	--row-border: #e3e7ee;
+	--focus: #f0a92e;
+	--make: #ffc247;
+	--add: #f2a900;
+	--count-new: #1d57c2;
+	--count-learn: #b42318;
+	--count-due: #17703b;
+	--success: #dff3e6;
+	--success-ink: #12582f;
+}
+
+body {
+	margin: 0;
+	background: var(--page);
+	color: var(--ink);
+	font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+}
+
+a {
+	color: var(--accent);
+}
+
+a:hover {
+	color: var(--accent-hover);
+}
+
+button,
+input,
+textarea,
+select {
+	font-family: inherit;
+	color: inherit;
+}
+
+button {
+	cursor: pointer;
+	border: 0;
+}
+
+button:disabled {
+	cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
+}
+
+/* The one look of every box that is typed or chosen in. */
+.control {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	height: 52px;
+	padding: 0 12px;
+	border: 1.5px solid var(--border);
+	border-radius: 12px;
+	background: #fff;
+	font-size: 17px;
+	font-weight: 400;
+}
+
+/* Every screen is one centred column. */
+.column {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	max-width: 480px;
+	min-height: 100dvh;
+	margin: 0 auto;
+}

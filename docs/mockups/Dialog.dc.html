@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared: Dialog</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3b36c9}a:hover{color:#2a2699}
+button,input,textarea{font-family:inherit;color:inherit}
+button{cursor:pointer;border:0}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #f0a92e;outline-offset:2px}
+</style>
+</helmet>
+<div role="dialog" aria-label="{{ title }}" style="width:100%;box-sizing:border-box;background:#fff;border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:14px"><b style="font-size:20px">{{ title }}</b><sc-if value="{{ hasHeadline }}" hint-placeholder-val="{{ false }}"><div><b style="font-size:22px">{{ headline }}</b><div style="color:#56627a">{{ sub }}</div></div></sc-if><sc-for list="{{ rows }}" as="r" hint-placeholder-count="0"><div style="display:flex;justify-content:space-between;gap:12px;font-size:15px"><span>{{ r.label }}</span><b>{{ r.value }}</b></div></sc-for><sc-if value="{{ hasText }}" hint-placeholder-val="{{ true }}"><p style="margin:0;font-size:15px;line-height:1.5;white-space:pre-line">{{ text }}</p></sc-if><sc-for list="{{ fields }}" as="f" hint-placeholder-count="0"><dc-import name="Field" label="{{ f.label }}" type="{{ f.type }}" value="{{ f.value }}" initial="{{ f.initial }}" on-change="{{ f.onChange }}" placeholder="{{ f.placeholder }}" rows="{{ f.rows }}" hide-label="{{ f.hideLabel }}" hint-size="100%,80px"></dc-import></sc-for><sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if><div style="display:flex;gap:8px"><sc-if value="{{ hasCancel }}" hint-placeholder-val="{{ true }}"><div style="flex:1"><dc-import name="Button" label="{{ cancelLabel }}" kind="secondary" on-press="{{ onCancel }}" hint-size="100%,52px"></dc-import></div></sc-if><sc-if value="{{ hasConfirm }}" hint-placeholder-val="{{ true }}"><div style="flex:1"><dc-import name="Button" label="{{ confirmLabel }}" kind="{{ confirmKind }}" on-press="{{ onConfirm }}" hint-size="100%,52px"></dc-import></div></sc-if></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"title": {"editor": null}, "text": {"editor": null}, "headline": {"editor": null}, "sub": {"editor": null}, "rows": {"editor": null}, "fields": {"editor": null}, "cancelLabel": {"editor": null}, "onCancel": {"editor": null}, "confirmLabel": {"editor": null}, "onConfirm": {"editor": null}, "danger": {"editor": null}, "error": {"editor": null}, "$preview": {"width": 390, "height": 260}}'>
+class Component extends DCLogic {
+renderVals() {
+const p = this.props;
+return {
+title: p.title || 'Title', text: p.text, hasText: !!p.text, headline: p.headline, sub: p.sub, hasHeadline: !!p.headline,
+rows: p.rows || [], fields: p.fields || [], error: p.error, hasError: !!p.error,
+hasCancel: !!p.cancelLabel, cancelLabel: p.cancelLabel, onCancel: p.onCancel,
+hasConfirm: !!p.confirmLabel, confirmLabel: p.confirmLabel, onConfirm: p.onConfirm, confirmKind: p.danger ? 'danger' : 'primary'
+};
+}
+}
+</script>
+</body>
+</html>

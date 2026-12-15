@@ -1,0 +1,47 @@
+# What each AI model costs, in dollars. The server does not start if a model it
+# is set to use has no full entry here.
+#
+#   input_per_million, output_per_million   per million tokens
+#   per_minute                              per minute of audio
+#   max_per_call                            the most one transcription can cost
+#
+# A text model needs both token prices and takes no `max_per_call`: the most one
+# of its calls can cost is counted from the tokens. A speech model needs
+# `max_per_call` and either `per_minute` or both token prices, whichever its
+# provider reports.
+#
+# A model of OpenAI is named in AI_TEXT_MODEL or AI_SPEECH_MODEL (see
+# .env.example) and needs an entry here, with the standard prices of
+# https://developers.openai.com/api/docs/pricing. Where a model has more than one
+# input price, give the highest: some models charge more for input they cache,
+# and for audio than for text.
+#
+# `max_per_call` is recorded for a transcription with no answer, so set it to
+# what the longest audio that fits in the 2 MB upload limit can cost. That is
+# not only the 60 seconds the app records: the server counts bytes, and at a low
+# bitrate 2 MB holds many minutes.
+#
+# [[price]]
+# provider = "openai"
+# model = "the name in AI_TEXT_MODEL"
+# input_per_million = ...
+# output_per_million = ...
+#
+# [[price]]
+# provider = "openai"
+# model = "the name in AI_SPEECH_MODEL"
+# per_minute = ...   # or both token prices, if the model is billed by tokens
+# max_per_call = ...
+
+# The fake provider of the tests. Made-up prices: nothing is paid.
+[[price]]
+provider = "fake"
+model = "fake-text"
+input_per_million = 1.0
+output_per_million = 4.0
+
+[[price]]
+provider = "fake"
+model = "fake-speech"
+per_minute = 0.006
+max_per_call = 0.05

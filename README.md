@@ -2,7 +2,7 @@
 
 A self-hosted, multi-user spaced repetition app written in Rust. You can add cards from anywhere with an internet connection, not only from a desktop.
 
-> **Status:** early development. Login and deck management work. Cards, reviews and the card-creation API are next.
+> **Status:** the first release is built and not yet deployed. Hosting, scheduled backups, the real AI models and their prices are still open (see [Still open](#still-open)).
 
 ## Why I'm building this
 
@@ -16,78 +16,119 @@ So I'm rebuilding it as a web app I control. The Java version is kept in [`java_
 
 ## Why Rust
 
-This project is also how I'm learning Rust. I find the language fascinating: the ownership model and type system make whole classes of bugs impossible, and the compiler pushes you to think clearly about who owns data and what can go wrong. I wanted to learn it by building something real I'd use every day, not by working through toy exercises.
-
-It's also a good fit technically: Rust has a mature spaced repetition ecosystem, including [`fsrs-rs`](https://github.com/open-spaced-repetition/fsrs-rs), the Rust implementation of FSRS, the scheduling algorithm Anki itself uses today.
+Rust's ownership model and type system make whole classes of bugs impossible, and it has a mature spaced repetition ecosystem, including [`fsrs-rs`](https://github.com/open-spaced-repetition/fsrs-rs), the Rust implementation of FSRS, the scheduling algorithm Anki itself uses today.
 
 ### How I'm using AI on this project
 
-The code is written by hand, with no AI-generated code. That's on purpose: the goal is to actually learn Rust, and fighting the borrow checker myself is part of how it sticks.
+Claude writes the code.
 
-I do use AI as a tutor. It points me to the relevant chapter of [The Rust Book](https://doc.rust-lang.org/book/) or the standard library docs when I'm stuck, explains compiler errors, and reviews code I've already written. The comments throughout the source are my own notes on what I learned, left in as a record of the learning process.
+## What it does
 
-The one exception is this README, which was drafted with AI.
+An invite-only web app where you make cards with AI, typed or spoken, and study them with FSRS, with AI spending measured and limited. The details are in the [scope](docs/superpowers/specs/2026-12-13-product-scope.md) and the [design](docs/superpowers/specs/2026-12-14-anki-online-design.md). The design wins where they differ.
 
-## Features
-
-| | Feature |
-|---|---|
-| ✅ | Username/password login (argon2 hashing, cookie sessions) |
-| ✅ | Create, rename and delete decks, isolated per user |
-| ✅ | Deck names are normalized (trimmed, lowercased) and must be unique per user |
-| 🚧 | Cards inside decks |
-| 🚧 | Review sessions scheduled with FSRS |
-| 🚧 | HTTP API for creating cards from other tools |
-| 🚧 | AI-generated example sentences for new words |
+- **Accounts.** Only invited people join: an admin creates an invitation link, the person chooses a password. Log in and out, change your password, an admin can send a password reset link, suspend or reactivate a user.
+- **Decks.** Decks with sub-decks, a learning and a starting language, study settings (new cards and reviews per day, and more under additional settings) and AI settings (including level). Deleting a deck deletes what is inside it; reviews and AI costs are kept.
+- **Cards.** The built-in "Language" note type has Word, Translation and Explanation, and makes two cards, one in each direction. Write them by hand, search, edit and delete.
+- **Cards with AI.** The add screen has a Word field (required, may be misspelled or misheard) and an optional Sentence field. Each can be typed or spoken: a mic fills only its own field, the recording is transcribed and thrown away. The model checks the word against the sentence, the cards are shown for you to check, edit, regenerate or save.
+- **Study.** FSRS scheduling with Again, Hard, Good and Easy, new and review limits per day.
+- **AI limits and costs.** Every AI call is checked against the user's limit first and recorded with its cost afterwards, also when the card is later discarded. The price of each model is in `config/prices.toml`. A daily limit is a twentieth of the monthly one.
+- **Export.** A deck can be exported as an Anki file (`.apkg`).
+- **Admin.** Under "Admin" on the account screen: invitations, users with their spending and limit, reset links, the standard prompt for AI cards, and the feedback users send.
+- **Languages.** The app is in English, Italian, German and Turkish.
 
 ## Architecture
 
 ```
 src/
-├── main.rs      # Router setup: maps URLs to handlers
-├── core/        # Domain logic and database access. Knows nothing about HTTP.
-└── web/         # Axum handlers: parse requests, call core, map results to responses
-templates/       # Askama HTML templates, checked at compile time
+├── main.rs      # Starts the server
+├── lib.rs       # Builds the router, used by the server and the tests
+├── config.rs    # Settings from the environment
+├── core/        # Rules and database access. Knows nothing about HTTP.
+└── web/         # Axum handlers: parse requests, call core, map results to JSON
+app/             # The web app (SvelteKit), built to static files that the server serves
 migrations/      # SQL migrations, applied automatically on startup
+config/          # The price list of the AI models
+prompts/         # The standard prompt for AI cards
+tests/           # API tests against a real PostgreSQL
 ```
 
-The main design rule: **`core` never depends on Axum.** It exposes plain async functions that return typed errors, for example:
-
-```rust
-pub enum UpdateExistingDeckFailureReason {
-    DatabaseError(sqlx::Error),
-    UserHasNoSuchDeck,
-    ExistingDeckName,
-    EmptyFormattedName,
-}
-```
-
-`web` decides how each variant becomes an HTTP response (`404`, `409`, `400`, ...). Because Rust requires every `match` to handle all variants, adding a new failure case anywhere in `core` causes a compile error until the web layer handles it.
-
-Every deck query is filtered by the logged-in user's id, so one user can never read or change another user's data.
+The main design rule: **`core` never depends on Axum.** It returns a typed `core::Error`, and `web` decides which status and code each variant becomes.
 
 ## Tech stack
 
 - [Axum](https://github.com/tokio-rs/axum): web framework
-- [sqlx](https://github.com/launchbadge/sqlx) with SQLite: database access and migrations
-- [Askama](https://github.com/askama-rs/askama): type-safe HTML templates
-- [tower-sessions](https://github.com/maxcountryman/tower-sessions): session management
-- [argon2](https://docs.rs/argon2): password hashing
+- [sqlx](https://github.com/launchbadge/sqlx) with PostgreSQL 17: database access and migrations
+- [SvelteKit](https://svelte.dev/docs/kit) with TypeScript and Vitest: the web app
 
 ## Running locally
 
-Requires a recent stable Rust toolchain (edition 2024).
+Requires a recent stable Rust toolchain (edition 2024), Node.js 26 and Docker.
 
 ```sh
-cargo run
+cp .env.example .env    # once
+npm --prefix app ci && npm --prefix app run build
+docker compose up -d && cargo run
 ```
 
-On startup, the app creates `anki.db` in the project directory, applies the migrations, and listens on <http://localhost:3500>.
+On startup, the app applies the migrations and listens on <http://localhost:3500>. The API is under `/api`.
 
-There is no sign-up page yet, so users have to be inserted into the `users` table directly, with an argon2 hash in `password_hash`.
+### Environment variables
 
-## Known limitations
+Read at startup from the environment; `cargo run` also reads `.env`. Copy `.env.example` and keep real keys in `.env` only (it is not committed).
 
-- Sessions are stored in memory, so everyone is logged out when the server restarts.
-- The UI is plain server-rendered HTML; every action reloads the page.
-- No automated tests yet.
+| Variable | Default | |
+|---|---|---|
+| `DATABASE_URL` | none, required | PostgreSQL connection |
+| `BIND` | `0.0.0.0:3500` | Address to listen on |
+| `COOKIE_SECURE` | `true` | `false` for plain HTTP on your own machine. Leave it `true` behind HTTPS |
+| `APP_DIR` | `app/build` | Built web app |
+| `AI_PROVIDER` | `openai` | `fake` for made-up answers in tests. An unknown name stops the start |
+| `OPENAI_API_KEY` | none | Without it AI calls get no answer and cost nothing |
+| `AI_TEXT_MODEL` | none | The OpenAI model that writes cards. It must support structured output |
+| `AI_SPEECH_MODEL` | none | The OpenAI model that writes down spoken words and sentences |
+| `PRICES_FILE` | `config/prices.toml` | What each AI model costs. Every model in use needs a price, or the server does not start |
+
+For backups, `ops/backup.sh` reads `DATABASE_URL`, `BACKUP_REMOTE`, `PG_DUMP` and `PG_RESTORE` (see [`ops/restore.md`](ops/restore.md)).
+
+### Creating the first admin
+
+```sh
+cargo run -- create-admin <username>
+```
+
+It asks for the password on standard input. **It echoes the password it is given** (it is not hidden while you type, and a piped one may end up in your shell history), so use it on a machine you trust and change the password afterwards on the account screen. Other users join through an invitation link from the admin screens.
+
+### Trying a prompt
+
+`try_prompt` is the owner's local tool, not part of the server: it is not started with it, and nothing it does is recorded. Each word it tries is paid with your own key.
+
+To try a prompt on a list of words with your own key (each word is paid, and nothing is recorded):
+
+```sh
+cargo run --bin try_prompt -- prompts/standard.txt words.txt --learning de --starting it
+```
+
+`words.txt` has a word or a sentence on each line; the word wanted from a sentence can follow after a tab. It needs the database running, for the language names.
+
+## Tests
+
+- `cargo test` needs the database running (`docker compose up -d`). It runs the API tests against a real PostgreSQL.
+- `cargo clippy -- -D warnings` and `cargo fmt --check` for the Rust style.
+- `npm --prefix app test` runs the web app's unit tests; `npm --prefix app run check` runs svelte-check.
+- `npm --prefix app run e2e` runs the browser tests, after `cd app && npx playwright install chromium` once. They build the app and run the server on port 3501, on a database of their own (`anki_e2e`), made anew each time.
+- `ops/check-apkg.py` proves that an exported `.apkg` opens in Anki (instructions in the file).
+
+## Backups
+
+`ops/backup.sh` writes a dated `pg_dump -Fc` file and copies it to `BACKUP_REMOTE`; `ops/restore.md` says how to restore it. **Nothing runs it on a schedule yet and the real destination is not chosen:** both wait for hosting.
+
+## Running it in production
+
+Put it behind a reverse proxy that serves HTTPS (the browser allows the microphone only over HTTPS). The proxy **must not buffer request bodies to disk** for the audio upload (`/api/decks/{id}/ai/voice`, 2 MB at most): audio is never stored, and a proxy that writes it to disk would keep it. Set the proxy's buffering for that route to memory or off.
+
+## Still open
+
+- **Hosting.** It will be on GCP. Nothing is chosen or set up: services, the machine, the database, HTTPS. The AI limit assumes one server instance.
+- **Scheduled backups.** The script exists and is tested against a local folder; the destination (an rclone remote), the schedule and the retention are not chosen. `rclone` itself has not been run against it.
+- **Real AI models and prices.** `config/prices.toml` has only the fake models. The owner must choose a text and a speech model and enter each one's price, using the highest input rate where a model has more than one. For a speech model, `max_per_call` must cover the longest audio that fits in the 2 MB upload, which at a low bitrate is many minutes, not only the 60 seconds the app records.
+- **The microphone on a real phone over HTTPS** has not been checked. Test it with real recordings, early.
