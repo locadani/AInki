@@ -187,9 +187,9 @@ pub async fn set_default_limit(pool: &PgPool, admin_id: Uuid, micros: i64) -> Re
     Ok(())
 }
 
-/// Suspends or reactivates a user. A suspended user is logged out everywhere
-/// and cannot log in; their decks and costs stay. The admin cannot suspend
-/// themselves.
+/// Suspends or reactivates a user. Either way their sessions end: a suspended
+/// user is logged out everywhere and cannot log in; their decks and costs
+/// stay. The admin cannot suspend themselves.
 pub async fn set_suspended(
     pool: &PgPool,
     admin_id: Uuid,
@@ -202,9 +202,8 @@ pub async fn set_suspended(
     }
     let mut tx = pool.begin().await?;
     // Sessions before the user, as everywhere: see `users::change_password`.
-    if suspended {
-        sessions::end_all(&mut *tx, user_id, None).await?;
-    }
+    // Reactivating ends them too, in case one outlived the suspension.
+    sessions::end_all(&mut *tx, user_id, None).await?;
     let done = sqlx::query("update users set suspended = $2 where id = $1")
         .bind(user_id)
         .bind(suspended)

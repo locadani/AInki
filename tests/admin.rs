@@ -607,3 +607,25 @@ async fn core_functions_refuse_whoever_is_not_the_admin(pool: PgPool) {
             .unwrap_err()
     ));
 }
+
+#[sqlx::test]
+async fn reactivating_also_ends_leftover_sessions(pool: PgPool) {
+    let (mut boss, _) = make_admin(&pool).await;
+    let (_, anna_id) = user(&pool, "anna").await;
+    sqlx::query("update users set suspended = true where id = $1")
+        .bind(anna_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // A session that outlived the suspension, as one made by a race would.
+    anki::core::sessions::create(&pool, anna_id).await.unwrap();
+
+    let reactivate = format!("/api/admin/users/{anna_id}/reactivate");
+    assert_eq!(boss.post(&reactivate, json!({})).await.0, 200);
+    let sessions: i64 = sqlx::query_scalar("select count(*) from sessions where user_id = $1")
+        .bind(anna_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sessions, 0);
+}
