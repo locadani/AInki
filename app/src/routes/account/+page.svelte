@@ -9,6 +9,7 @@
 	import SaveButton from '#lib/components/SaveButton.svelte';
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import { draft } from '#lib/draft.ts';
 	import { errorText, setLanguage, t } from '#lib/i18n/index.ts';
 	import { once } from '#lib/once.ts';
 	import { repeatProblem } from '#lib/password.ts';
@@ -52,6 +53,8 @@
 		}
 	});
 
+	// What was typed outlives an ended session, until sent or cancelled.
+	const feedbackKey = `${me.id}:feedback`;
 	let feedbackSent = $state(false);
 	/** What the "Send feedback" popup holds, while it is open. */
 	let feedback = $state<{ message: string; failure: string } | null>(null);
@@ -62,6 +65,7 @@
 		form.failure = '';
 		try {
 			await api('POST', '/api/feedback', { message: form.message });
+			draft.clear(feedbackKey);
 			if (feedback === form) feedback = null;
 			feedbackSent = true;
 		} catch (caught) {
@@ -72,8 +76,17 @@
 	function askFeedback() {
 		passwordChanged = false;
 		feedbackSent = false;
-		feedback = { message: '', failure: '' };
+		feedback = { message: draft.load<string>(feedbackKey) ?? '', failure: '' };
 	}
+
+	function cancelFeedback() {
+		draft.clear(feedbackKey);
+		feedback = null;
+	}
+
+	$effect(() => {
+		if (feedback?.message) draft.save(feedbackKey, feedback.message);
+	});
 
 	function askPassword() {
 		passwordChanged = false;
@@ -161,7 +174,7 @@
 		title={t('send_feedback')}
 		error={feedback.failure ? errorText(feedback.failure) : undefined}
 		cancelLabel={t('cancel')}
-		oncancel={() => (feedback = null)}
+		oncancel={cancelFeedback}
 		confirmLabel={t('send')}
 		onconfirm={sendFeedback}
 	>

@@ -299,3 +299,29 @@ test('no connection says that something went wrong', async ({ page }) => {
 	await page.goto('/');
 	await expect(page.locator('main')).toHaveText('Something went wrong. Try again.');
 });
+
+test('typed feedback outlives the session, until sent or cancelled', async ({ page, context }) => {
+	const username = await join(page);
+	await openAccount(page);
+	await button(page, 'Send feedback').click();
+	await field(page, 'Your message').fill('The microphone did not hear me.');
+	await context.clearCookies();
+	await page.getByRole('dialog', { name: 'Send feedback' }).getByRole('button', { name: 'Send', exact: true }).click();
+	await expect(heading(page, 'Log in')).toBeVisible();
+	await logIn(page, username);
+	await expect(heading(page, 'Decks')).toBeVisible();
+
+	await openAccount(page);
+	await button(page, 'Send feedback').click();
+	await expect(field(page, 'Your message')).toHaveValue('The microphone did not hear me.');
+
+	// Left on purpose: nothing is kept.
+	await page.getByRole('dialog', { name: 'Send feedback' }).getByRole('button', { name: 'Cancel', exact: true }).click();
+	await button(page, 'Send feedback').click();
+	await expect(field(page, 'Your message')).toHaveValue('');
+	await field(page, 'Your message').fill('Sent text.');
+	await page.getByRole('dialog', { name: 'Send feedback' }).getByRole('button', { name: 'Send', exact: true }).click();
+	await expect(page.getByText('Feedback sent', { exact: true })).toBeVisible();
+	await button(page, 'Send feedback').click();
+	await expect(field(page, 'Your message')).toHaveValue('');
+});
