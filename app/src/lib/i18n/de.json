@@ -71,6 +71,8 @@
 	"create_deck": "Stapel erstellen",
 	"deck_settings": "Stapeleinstellungen",
 	"rename_deck": "Stapel umbenennen",
+	"export_deck": "Stapel exportieren",
+	"deck_exported": "{name} exportiert",
 	"delete_deck": "Stapel löschen",
 	"rename": "Umbenennen",
 	"delete": "Löschen",

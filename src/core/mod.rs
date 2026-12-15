@@ -6,6 +6,7 @@ pub mod cards_ai;
 pub mod db;
 pub mod decks;
 mod error;
+pub mod export;
 pub mod feedback;
 pub mod languages;
 pub mod limits;

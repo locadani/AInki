@@ -3,7 +3,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ApiError, api } from '#lib/api.ts';
+	import { ApiError, api, apiFile } from '#lib/api.ts';
 	import Button from '#lib/components/Button.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Failed from '#lib/components/Failed.svelte';
@@ -11,6 +11,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import { namesInside, type Deck } from '#lib/decks.ts';
+	import { save } from '#lib/download.ts';
 	import { errorText, t } from '#lib/i18n/index.ts';
 	import { once } from '#lib/once.ts';
 	import { doneText, type Study } from '#lib/study.ts';
@@ -40,8 +41,16 @@
 	let studyFailure = $state('');
 	/** What the "Nothing to study" popup says, while it is open. */
 	let nothing = $state('');
+	/** Why the deck could not be exported. */
+	let exportFailure = $state('');
+	/** Whether "{deck} exported" is showing. */
+	let exported = $state(false);
+	let exportedTimer: ReturnType<typeof setTimeout> | undefined;
 	let left = false;
-	onDestroy(() => (left = true));
+	onDestroy(() => {
+		left = true;
+		clearTimeout(exportedTimer);
+	});
 
 	let menuOpen = $state(false);
 	/** What the "Rename deck" popup holds, while it is open. */
@@ -89,6 +98,22 @@
 			else nothing = doneText(deck.name, day_start_hour);
 		} catch (caught) {
 			studyFailure = code(caught);
+		}
+	});
+
+	const exportDeck = once(async () => {
+		menuOpen = false;
+		exportFailure = '';
+		exported = false;
+		try {
+			const { blob, name } = await apiFile(`${url}/export`);
+			// Not once this screen has been left for another.
+			if (left) return;
+			save(blob, name);
+			exported = true;
+			exportedTimer = setTimeout(() => (exported = false), 2000);
+		} catch (caught) {
+			exportFailure = code(caught);
 		}
 	});
 
@@ -156,6 +181,7 @@
 					onpress={() => goto(`/decks/${id}/settings`)}
 				/>
 				<Button label={t('rename_deck')} kind="menu" onpress={askRename} />
+				<Button label={t('export_deck')} kind="menu" onpress={exportDeck} />
 				<Button label={t('delete_deck')} kind="dangerMenu" onpress={askDelete} />
 			</div>
 		{/if}
@@ -183,8 +209,13 @@
 	</div>
 	<div class="study">
 		{#if studyFailure}<Notice kind="error" text={errorText(studyFailure)} />{/if}
+		{#if exportFailure}<Notice kind="error" text={errorText(exportFailure)} />{/if}
 		<Button label={t('study')} onpress={study} />
 	</div>
+{/if}
+
+{#if exported && deck}
+	<div class="toast"><Notice kind="toast" text={t('deck_exported', { name: deck.name })} /></div>
 {/if}
 
 {#if nothing}
@@ -285,6 +316,18 @@
 		padding: 12px 16px 24px;
 		border-top: 1px solid var(--row-border);
 		background: var(--page);
+	}
+
+	.toast {
+		position: fixed;
+		right: 0;
+		bottom: 24px;
+		left: 0;
+		z-index: 3;
+		box-sizing: border-box;
+		max-width: 480px;
+		margin: 0 auto;
+		padding: 0 16px;
 	}
 
 	.elsewhere {

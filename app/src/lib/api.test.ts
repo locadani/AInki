@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { api, apiText, ApiError } from './api';
+import { api, apiFile, apiText, ApiError } from './api';
 
 function answerWith(response: Response | Error) {
 	const fetch = vi.fn(async () => {
@@ -88,5 +88,33 @@ describe('apiText', () => {
 	it('is `failed` when nothing answers', async () => {
 		answerWith(new TypeError('offline'));
 		expect((await failureOf(apiText('/api/admin/prompt'))).code).toBe('failed');
+	});
+});
+
+describe('apiFile', () => {
+	it('returns the bytes and the name the server gives', async () => {
+		answerWith(
+			new Response('zip', {
+				headers: { 'content-disposition': "attachment; filename*=UTF-8''T%C3%BCrk%C3%A7e_1.apkg" }
+			})
+		);
+		const { blob, name } = await apiFile('/api/decks/1/export');
+		expect(name).toBe('Türkçe_1.apkg');
+		expect(await blob.text()).toBe('zip');
+	});
+
+	it('makes up a name when the server gives none', async () => {
+		answerWith(new Response('zip'));
+		expect((await apiFile('/x')).name).toBe('download');
+	});
+
+	it('turns the error code of a refusal into an ApiError', async () => {
+		answerWith(Response.json({ error: 'not_found' }, { status: 404 }));
+		expect((await failureOf(apiFile('/x'))).code).toBe('not_found');
+	});
+
+	it('is `failed` without an answer', async () => {
+		answerWith(new Error('offline'));
+		expect((await failureOf(apiFile('/x'))).code).toBe('failed');
 	});
 });

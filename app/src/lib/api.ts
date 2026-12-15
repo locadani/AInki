@@ -62,3 +62,27 @@ export async function apiText(path: string): Promise<string> {
 	if (error === 'not_logged_in') loggedOut();
 	throw new ApiError(typeof error === 'string' ? error : 'failed', extra);
 }
+
+/** A file the server sends to be saved: its bytes, and the name it gives it. */
+export async function apiFile(path: string): Promise<{ blob: Blob; name: string }> {
+	let response: Response;
+	try {
+		response = await fetch(path);
+		if (response.ok) return { blob: await response.blob(), name: fileName(response) };
+	} catch {
+		throw new ApiError('failed');
+	}
+	const { error, ...extra } = (await response.json().catch(() => null)) ?? {};
+	if (error === 'not_logged_in') loggedOut();
+	throw new ApiError(typeof error === 'string' ? error : 'failed', extra);
+}
+
+/** The `filename*=UTF-8''...` of Content-Disposition, decoded; else `download`. */
+function fileName(response: Response): string {
+	const match = /filename\*=UTF-8''([^;]+)/i.exec(response.headers.get('content-disposition') ?? '');
+	try {
+		return match ? decodeURIComponent(match[1]) : 'download';
+	} catch {
+		return 'download';
+	}
+}

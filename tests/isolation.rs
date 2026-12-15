@@ -47,6 +47,7 @@ fn calls_naming_another_users_things(
             })),
         ),
         (Method::GET, format!("{path}/study"), None),
+        (Method::GET, format!("{path}/export"), None),
         (
             Method::POST,
             format!("/api/cards/{card}/review"),

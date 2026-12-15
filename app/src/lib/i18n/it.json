@@ -71,6 +71,8 @@
 	"create_deck": "Crea mazzo",
 	"deck_settings": "Impostazioni del mazzo",
 	"rename_deck": "Rinomina mazzo",
+	"export_deck": "Esporta mazzo",
+	"deck_exported": "{name} esportato",
 	"delete_deck": "Elimina mazzo",
 	"rename": "Rinomina",
 	"delete": "Elimina",

@@ -96,9 +96,38 @@ test('the deck menu has only what works, and closes on a tap elsewhere', async (
 
 	await button(page, 'Deck options').click();
 	await expect(button(page, 'Deck settings')).toBeVisible();
-	await expect(button(page, 'Export deck')).toHaveCount(0);
+	await expect(button(page, 'Export deck')).toBeVisible();
 	await page.mouse.click(100, 600);
 	await expect(button(page, 'Deck settings')).toHaveCount(0);
+});
+
+test('a deck is downloaded as an Anki file and "exported" is shown', async ({ page }) => {
+	await join(page);
+	await create(page, 'Turkish');
+	await row(page, 'Turkish').click();
+	await button(page, 'Deck options').click();
+
+	const download = page.waitForEvent('download');
+	await button(page, 'Export deck').click();
+
+	expect((await download).suggestedFilename()).toBe('Turkish.apkg');
+	await expect(page.getByRole('status')).toHaveText('Turkish exported');
+	await expect(button(page, 'Export deck')).toHaveCount(0);
+	await expect(page.getByRole('status')).toHaveCount(0);
+});
+
+test('a failed export says so without technical text', async ({ page }) => {
+	await join(page);
+	await create(page, 'Turkish');
+	await row(page, 'Turkish').click();
+	await page.route('**/api/decks/*/export', (route) =>
+		route.fulfill({ status: 500, json: { error: 'failed' } })
+	);
+	await button(page, 'Deck options').click();
+	await button(page, 'Export deck').click();
+
+	await expect(alert(page)).toHaveText('Something went wrong. Try again.');
+	await expect(page.getByRole('status')).toHaveCount(0);
 });
 
 test('a new deck needs a name and two languages of the list', async ({ page }) => {

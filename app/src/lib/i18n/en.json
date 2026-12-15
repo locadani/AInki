@@ -71,6 +71,8 @@
 	"create_deck": "Create deck",
 	"deck_settings": "Deck settings",
 	"rename_deck": "Rename deck",
+	"export_deck": "Export deck",
+	"deck_exported": "{name} exported",
 	"delete_deck": "Delete deck",
 	"rename": "Rename",
 	"delete": "Delete",

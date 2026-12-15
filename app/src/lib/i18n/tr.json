@@ -71,6 +71,8 @@
 	"create_deck": "Deste oluştur",
 	"deck_settings": "Deste ayarları",
 	"rename_deck": "Desteyi yeniden adlandır",
+	"export_deck": "Desteyi dışa aktar",
+	"deck_exported": "{name} dışa aktarıldı",
 	"delete_deck": "Desteyi sil",
 	"rename": "Yeniden adlandır",
 	"delete": "Sil",
