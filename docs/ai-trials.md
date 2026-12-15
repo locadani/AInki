@@ -18,7 +18,7 @@ the providers directly, through OpenRouter, except the billing test (OpenAI).
 - Evidence: `results/text-20261214-211351.md` (round two, the one decided on). Round one
   is `results/text-20261214-205821.md`, with its prompt in `results/standard-round1.txt`.
   Tested with German learned and Italian as the owner's language, 2 runs per word.
-- The model must be called with reasoning effort `none`. Check that `openai.rs` sets it.
+- The model is called with reasoning effort `none` (`openai.rs`, checked by its request test): the price and the 1,500-token output cap assume no thinking.
 
 **Card rules** (in `prompts/standard.txt`): the Word is the bare word (verbs in the
 infinitive, reflexive pronoun kept); a single-word translation when one matches;

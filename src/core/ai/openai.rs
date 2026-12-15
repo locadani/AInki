@@ -156,6 +156,9 @@ impl TextModel for Text {
             "model": self.model,
             "input": prompt,
             "max_output_tokens": MAX_OUTPUT_TOKENS,
+            // The prices and the output cap count on a card being written without
+            // thinking first: thinking is billed as output and eats the cap.
+            "reasoning": {"effort": "none"},
             // Nothing of the learner's is kept there for later.
             "store": false,
             // The price list holds the standard prices, whatever tier the
@@ -398,6 +401,7 @@ mod tests {
                 "model": "text-model",
                 "input": "Say \"ev\"",
                 "max_output_tokens": 1500,
+                "reasoning": {"effort": "none"},
                 "store": false,
                 "service_tier": "default",
                 "text": {"format": {
