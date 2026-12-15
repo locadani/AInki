@@ -1,0 +1,191 @@
+//! What only the admin may do, and the feedback users send. Every admin handler
+//! asks for `AdminUser` first, so nobody else gets as far as reading a request.
+
+use axum::{
+    Router,
+    body::Bytes,
+    extract::{State, rejection::BytesRejection},
+    http::header,
+    response::IntoResponse,
+    routing::{get, post, put},
+};
+use chrono::{NaiveDate, Utc};
+use serde::{Deserialize, Deserializer};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use super::{
+    error::ApiError,
+    extract::{Json, Path, Query},
+    session::{AdminUser, AuthUser},
+};
+use crate::{
+    AppState,
+    core::{self, admin, feedback},
+};
+
+pub(super) fn router() -> Router<AppState> {
+    Router::new()
+        .route("/admin/invites", post(invite))
+        .route("/admin/users", get(users))
+        .route("/admin/users/{id}", get(user))
+        .route("/admin/users/{id}/limit", put(set_limit))
+        .route("/admin/users/{id}/suspend", post(suspend))
+        .route("/admin/users/{id}/reactivate", post(reactivate))
+        .route("/admin/users/{id}/reset-link", post(reset_link))
+        .route(
+            "/admin/default-limit",
+            get(default_limit).put(set_default_limit),
+        )
+        .route("/admin/prompt", get(prompt).put(upload_prompt))
+        .route("/admin/feedback", get(messages))
+        .route("/feedback", post(send_feedback))
+}
+
+#[derive(Deserialize)]
+struct NewInvite {
+    days: i64,
+}
+
+async fn invite(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Json(form): Json<NewInvite>,
+) -> Result<axum::Json<admin::Invite>, ApiError> {
+    let invite = admin::invite(&state.pool, admin.id, form.days).await?;
+    Ok(axum::Json(invite))
+}
+
+#[derive(Deserialize)]
+struct Range {
+    from: NaiveDate,
+    to: NaiveDate,
+}
+
+async fn users(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Query(range): Query<Range>,
+) -> Result<axum::Json<Vec<admin::UserRow>>, ApiError> {
+    let rows = admin::users(&state.pool, admin.id, range.from, range.to).await?;
+    Ok(axum::Json(rows))
+}
+
+async fn user(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<axum::Json<admin::UserPage>, ApiError> {
+    let page = admin::user_page(&state.pool, admin.id, id, Utc::now()).await?;
+    Ok(axum::Json(page))
+}
+
+/// The field must be there, and `null` is a value: it clears the limit.
+fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i64>, D::Error> {
+    Option::<i64>::deserialize(deserializer)
+}
+
+#[derive(Deserialize)]
+struct OwnLimit {
+    #[serde(deserialize_with = "present")]
+    micros: Option<i64>,
+}
+
+async fn set_limit(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(form): Json<OwnLimit>,
+) -> Result<axum::Json<Value>, ApiError> {
+    admin::set_limit(&state.pool, admin.id, id, form.micros).await?;
+    Ok(axum::Json(json!({})))
+}
+
+async fn suspend(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<axum::Json<Value>, ApiError> {
+    admin::set_suspended(&state.pool, admin.id, id, true).await?;
+    Ok(axum::Json(json!({})))
+}
+
+async fn reactivate(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<axum::Json<Value>, ApiError> {
+    admin::set_suspended(&state.pool, admin.id, id, false).await?;
+    Ok(axum::Json(json!({})))
+}
+
+async fn reset_link(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<axum::Json<Value>, ApiError> {
+    let token = admin::reset_link(&state.pool, admin.id, id).await?;
+    Ok(axum::Json(json!({ "token": token })))
+}
+
+#[derive(Deserialize)]
+struct DefaultLimit {
+    micros: i64,
+}
+
+async fn default_limit(
+    admin: AdminUser,
+    State(state): State<AppState>,
+) -> Result<axum::Json<Value>, ApiError> {
+    let micros = admin::default_limit(&state.pool, admin.id).await?;
+    Ok(axum::Json(json!({ "micros": micros })))
+}
+
+async fn set_default_limit(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Json(form): Json<DefaultLimit>,
+) -> Result<axum::Json<Value>, ApiError> {
+    admin::set_default_limit(&state.pool, admin.id, form.micros).await?;
+    Ok(axum::Json(json!({})))
+}
+
+async fn prompt(
+    admin: AdminUser,
+    State(state): State<AppState>,
+) -> Result<impl IntoResponse, ApiError> {
+    let text = admin::prompt(&state.pool, admin.id).await?;
+    Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], text))
+}
+
+async fn upload_prompt(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<axum::Json<Value>, ApiError> {
+    let file = body.map_err(|_| core::Error::Invalid)?;
+    admin::upload_prompt(&state.pool, admin.id, &file).await?;
+    Ok(axum::Json(json!({})))
+}
+
+async fn messages(
+    admin: AdminUser,
+    State(state): State<AppState>,
+) -> Result<axum::Json<Vec<feedback::Message>>, ApiError> {
+    let list = feedback::list(&state.pool, admin.id).await?;
+    Ok(axum::Json(list))
+}
+
+#[derive(Deserialize)]
+struct NewMessage {
+    message: String,
+}
+
+async fn send_feedback(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Json(form): Json<NewMessage>,
+) -> Result<axum::Json<Value>, ApiError> {
+    feedback::send(&state.pool, user.id, &form.message).await?;
+    Ok(axum::Json(json!({})))
+}

@@ -192,3 +192,83 @@ async fn new_passwords_and_logouts_leave_other_users_alone(pool: PgPool) {
     assert_eq!(b.post("/api/logout", json!({})).await.0, 200);
     assert_eq!(a.get("/api/me").await.0, 200);
 }
+
+/// Every admin route, with a body that would be accepted from the admin.
+fn admin_routes(someone: &str) -> Vec<(Method, String, Option<Value>)> {
+    let user = format!("/api/admin/users/{someone}");
+    vec![
+        (
+            Method::POST,
+            "/api/admin/invites".into(),
+            Some(json!({"days": 1})),
+        ),
+        (
+            Method::GET,
+            "/api/admin/users?from=2026-03-01&to=2026-03-02".into(),
+            None,
+        ),
+        (Method::GET, user.clone(), None),
+        (
+            Method::PUT,
+            format!("{user}/limit"),
+            Some(json!({"micros": 1})),
+        ),
+        (Method::POST, format!("{user}/suspend"), None),
+        (Method::POST, format!("{user}/reactivate"), None),
+        (Method::POST, format!("{user}/reset-link"), None),
+        (Method::GET, "/api/admin/default-limit".into(), None),
+        (
+            Method::PUT,
+            "/api/admin/default-limit".into(),
+            Some(json!({"micros": 1})),
+        ),
+        (Method::GET, "/api/admin/prompt".into(), None),
+        (
+            Method::PUT,
+            "/api/admin/prompt".into(),
+            Some(json!({"prompt": "x"})),
+        ),
+        (Method::GET, "/api/admin/feedback".into(), None),
+    ]
+}
+
+#[sqlx::test]
+async fn admin_routes_are_not_there_for_users_and_closed_when_logged_out(pool: PgPool) {
+    let (mut a, a_id) = user(&pool, "anna").await;
+    let (mut boss, _) = common::admin(&pool).await;
+    let mut nobody = Client::new(pool.clone());
+    let routes = admin_routes(&a_id.to_string());
+    let before = answers(&mut boss, &["/api/admin/default-limit".to_string()]).await;
+    let page = format!("/api/admin/users/{a_id}");
+    // Anna's own requests move `last_seen_at`; nothing else may change.
+    let page_of = async |boss: &mut Client| {
+        let mut page_now = boss.get(&page).await;
+        page_now.1["last_seen_at"] = Value::Null;
+        page_now
+    };
+    let page_before = page_of(&mut boss).await;
+
+    for (method, path, body) in &routes {
+        let answer = call(&mut a, method, path, body.clone()).await;
+        let not_found = (StatusCode::NOT_FOUND, json!({"error": "not_found"}));
+        assert_eq!(answer, not_found, "{method} {path}");
+        let answer = call(&mut nobody, method, path, body.clone()).await;
+        let logged_out = (StatusCode::UNAUTHORIZED, json!({"error": "not_logged_in"}));
+        assert_eq!(answer, logged_out, "{method} {path}");
+    }
+    // Nothing changed.
+    assert_eq!(
+        answers(&mut boss, &["/api/admin/default-limit".to_string()]).await,
+        before
+    );
+    assert_eq!(page_of(&mut boss).await, page_before);
+    assert_eq!(a.get("/api/me").await.0, 200);
+
+    let body = json!({"message": "hi"});
+    assert_eq!(nobody.post("/api/feedback", body).await.0, 401);
+    let count: i64 = sqlx::query_scalar("select count(*) from feedback")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}

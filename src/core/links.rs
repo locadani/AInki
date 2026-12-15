@@ -1,7 +1,7 @@
 //! Invitations and password resets: single-use links the admin sends by hand.
 
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
 
 use super::{Error, Result, password, sessions, token, users};
@@ -31,7 +31,8 @@ pub struct NewAccount {
     pub time_zone: String,
 }
 
-/// Makes a link and returns its token. A reset link names its user.
+/// Makes a link and returns its token. A reset link names an existing user; an
+/// invitation names nobody.
 pub async fn create(
     pool: &PgPool,
     kind: LinkKind,
@@ -39,6 +40,20 @@ pub async fn create(
     expires_in_days: i64,
 ) -> Result<String> {
     let days = i32::try_from(expires_in_days).map_err(|_| Error::Invalid)?;
+    match (kind, user_id) {
+        (LinkKind::Invite, None) => {}
+        (LinkKind::Reset, Some(user_id)) => {
+            let exists: bool =
+                sqlx::query_scalar("select exists (select 1 from users where id = $1)")
+                    .bind(user_id)
+                    .fetch_one(pool)
+                    .await?;
+            if !exists {
+                return Err(Error::NotFound);
+            }
+        }
+        _ => return Err(Error::Invalid),
+    }
     let token = token::new();
     sqlx::query(
         "insert into links (token_hash, kind, user_id, expires_at)
@@ -51,6 +66,18 @@ pub async fn create(
     .execute(pool)
     .await?;
     Ok(token)
+}
+
+/// A new password makes the reset links not yet used worthless.
+pub(super) async fn drop_resets(db: impl PgExecutor<'_>, user_id: Uuid) -> Result<()> {
+    sqlx::query(
+        "update links set used_at = now()
+         where user_id = $1 and kind = 'reset' and used_at is null",
+    )
+    .bind(user_id)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 /// What a link is for, if it still works.
@@ -114,6 +141,7 @@ pub async fn use_reset(pool: &PgPool, token: &str, new_password: &str) -> Result
     let user_id = claim(&mut tx, LinkKind::Reset, token)
         .await?
         .ok_or(Error::DeadLink)?;
+    drop_resets(&mut *tx, user_id).await?;
     // Sessions before the user, as in `users::change_password`.
     sessions::end_all(&mut *tx, user_id, None).await?;
     users::set_password_hash(&mut *tx, user_id, &hash).await?;

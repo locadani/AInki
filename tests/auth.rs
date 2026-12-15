@@ -541,9 +541,9 @@ async fn requests_the_server_cannot_read_answer_failed(pool: PgPool) {
 #[sqlx::test]
 async fn a_new_password_does_not_clash_with_a_running_request(pool: PgPool) {
     let (mut phone, id) = user(&pool, "anna").await;
-    let token = reset_link(&pool, id).await;
-
     for by_reset in [false, true] {
+        // A new password kills the unused links, so each round needs its own.
+        let token = reset_link(&pool, id).await;
         let computer = logged_in(&pool, "anna").await;
         let session = computer.cookie("session").unwrap().to_string();
 

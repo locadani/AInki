@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgExecutor, PgPool};
 use uuid::Uuid;
 
-use super::{Error, Result, password, sessions};
+use super::{Error, Result, links, password, sessions};
 
 const MAX_USERNAME_CHARS: usize = 40;
 const APP_LANGUAGES: [&str; 4] = ["en", "it", "de", "tr"];
@@ -194,6 +194,7 @@ pub async fn change_password(
     let hash = password::hash_in_background(new.to_string()).await?;
 
     let mut tx = pool.begin().await?;
+    links::drop_resets(&mut *tx, user_id).await?;
     // Sessions before the user: a running request locks them in that order, and
     // the other order would deadlock with it.
     sessions::end_all(&mut *tx, user_id, Some(session_token)).await?;
