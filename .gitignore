@@ -55,3 +55,14 @@ app/playwright-report
 
 # macOS
 .DS_Store
+
+# Terraform: state and the files that hold the project's own identifiers
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+infra/bootstrap/terraform.tfvars
+infra/bootstrap/backend.hcl
+infra/prod/terraform.tfvars
+infra/prod/backend.hcl
+infra/modules/**/.terraform.lock.hcl

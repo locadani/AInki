@@ -1,0 +1,16 @@
+# Only the sources the image build needs.
+target
+.git
+.github
+docs
+java_legacy
+tests
+ops
+app/node_modules
+app/build
+app/.svelte-kit
+app/test-results
+app/e2e
+.env
+.env.*
+**/.DS_Store
