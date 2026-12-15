@@ -230,7 +230,7 @@ an empty Word or Translation. (Claude's call)
 ## Risks
 
 - Speech recognition may misspell a foreign word inside a sentence in another
-  language. Test with real recordings early, before building the voice screen.
+  language. Test with real recordings early, before building the voice input.
 - The browser allows the microphone only over HTTPS.
 
 ## Still open

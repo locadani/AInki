@@ -299,6 +299,8 @@ the screen. Popups stay only for the AI limit and the problem with the word.
 | No connection, or the app fails | Something went wrong. Try again. |
 | Bad prompt file | This file can't be used. |
 | Expired or used link | This link no longer works. Ask for a new one. |
+| Bad amount (admin screens only) | Enter an amount like 5.00. |
+| Bad number of days (admin screens only) | Enter a number of days from 1 to 365. |
 
 Placeholders in the mockups, not confirmed: levels A1 to C2, detail Short /
 Normal / Detailed, 200 characters for the AI note, "feels like a phone" meaning
