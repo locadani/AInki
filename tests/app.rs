@@ -99,10 +99,7 @@ async fn the_page_is_never_cached_and_built_files_always(pool: PgPool) {
     }
     assert_eq!(
         header_of(&mut client, "/_app/immutable/chunk.js", "cache-control").await,
-        (
-            200,
-            Some("public, max-age=31536000, immutable".to_string())
-        )
+        (200, Some("public, max-age=31536000, immutable".to_string()))
     );
 }
 
@@ -119,7 +116,13 @@ async fn a_missing_file_of_the_build_is_not_the_page(pool: PgPool) {
 async fn every_answer_forbids_sniffing_and_framing(pool: PgPool) {
     let build = Build::new("headers");
     let mut client = common::Client::serving(pool, build.0.clone());
-    for path in ["/", "/_app/start.js", "/_app/gone.js", "/api/health", "/api/nope"] {
+    for path in [
+        "/",
+        "/_app/start.js",
+        "/_app/gone.js",
+        "/api/health",
+        "/api/nope",
+    ] {
         let response = client
             .send_raw(Method::GET, path, None, String::new())
             .await;
@@ -127,8 +130,7 @@ async fn every_answer_forbids_sniffing_and_framing(pool: PgPool) {
         assert_eq!(headers["x-content-type-options"], "nosniff", "{path}");
         assert_eq!(headers["x-frame-options"], "DENY", "{path}");
         assert_eq!(
-            headers["content-security-policy"],
-            "frame-ancestors 'none'",
+            headers["content-security-policy"], "frame-ancestors 'none'",
             "{path}"
         );
     }
