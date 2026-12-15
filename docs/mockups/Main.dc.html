@@ -52,7 +52,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <sc-if value="{{ notRecording }}" hint-placeholder-val="{{ true }}">
 <div style="padding:12px 16px;display:flex;flex-direction:column;gap:18px">
 <div style="display:flex;flex-direction:column;gap:6px"><p style="margin:0;font-size:22px;line-height:1.35;font-weight:700">Add what you know</p>
-<p style="margin:0;font-size:15px;line-height:1.5;color:#56627a">The word, a sentence with it, or both. Type or say them. The spelling doesn’t have to be right.</p></div>
+<p style="margin:0;font-size:15px;line-height:1.5;color:#56627a">The word, and a sentence with it if you have one. Type or say them. The spelling doesn’t have to be right.</p></div>
 <div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:700;font-size:15px">Word</span>
 <div style="display:flex;gap:10px;align-items:center">
 <div style="flex:1;min-width:0"><dc-import name="Field" label="Word" hide-label="{{ true }}" placeholder="As you heard it" value="{{ target }}" on-change="{{ typeTarget }}" hint-size="100%,52px"></dc-import></div>
@@ -467,9 +467,9 @@ addTurkish: go('add', { deck: 'Turkish', text: '', target: '' }), addEnglish: go
 manual: go('preview', { word: '', translation: '', explanation: '', editing: true, source: 'manual' }),
 generated: source !== 'manual',
 sourceLine: s.gave ? 'You gave ' + [s.gave.word && 'the word “' + s.gave.word + '”', s.gave.sentence && 'the sentence “' + s.gave.sentence + '”'].filter(Boolean).join(' and ') : 'You gave the word “kitab” and the sentence “Masadaki kitabı gördün mü?”',
-understood: s.gave ? (s.gave.word ? 'Word: ' + s.gave.word + (s.gave.sentence ? ', checked against your sentence, which is the example' : ', with a new example sentence') : 'Word: picked from your sentence, which is the example') : 'Word: kitap (spelling fixed from your sentence), with your sentence as the example',
+understood: s.gave ? ('Word: ' + s.gave.word + (s.gave.sentence ? ', checked against your sentence, which is the example' : ', with a new example sentence')) : 'Word: kitap (spelling fixed from your sentence), with your sentence as the example',
 recordHint: s.recording === 'word' ? 'Say the word.' : 'Say the sentence.',
-hasInput: !!(text.trim() || (s.target || '').trim()),
+hasInput: !!(s.target || '').trim(),
 listenWord: () => this.setState({ screen: 'add', recording: 'word', saved: false }), listenSentence: () => this.setState({ screen: 'add', recording: 'sentence', saved: false }),
 stopRec: () => this.setState(s.recording === 'word' ? { recording: false, target: 'kitab' } : { recording: false, text: 'Masadaki kitabı gördün mü?' }),
 target: s.target || '', typeTarget: (e) => this.setState({ target: e.target.value }), isPreview: screen === 'preview', isStudy: screen === 'study',
