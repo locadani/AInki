@@ -41,6 +41,7 @@ pub fn build_router(state: AppState) -> Router {
         .nest_service("/_app", built)
         .fallback_service(app)
         .layer(middleware::from_fn(static_caching))
+        .layer(middleware::map_response(protective_headers))
         .with_state(state)
 }
 
@@ -60,5 +61,20 @@ async fn static_caching(request: Request, next: Next) -> Response {
             .headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static(rule));
     }
+    response
+}
+
+/// No answer may be guessed at as another type or shown inside another site.
+async fn protective_headers(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("frame-ancestors 'none'"),
+    );
     response
 }

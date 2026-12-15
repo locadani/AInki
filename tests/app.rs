@@ -114,3 +114,22 @@ async fn a_missing_file_of_the_build_is_not_the_page(pool: PgPool) {
         assert_eq!(get(&mut client, path).await.0, 404, "{path}");
     }
 }
+
+#[sqlx::test]
+async fn every_answer_forbids_sniffing_and_framing(pool: PgPool) {
+    let build = Build::new("headers");
+    let mut client = common::Client::serving(pool, build.0.clone());
+    for path in ["/", "/_app/start.js", "/_app/gone.js", "/api/health", "/api/nope"] {
+        let response = client
+            .send_raw(Method::GET, path, None, String::new())
+            .await;
+        let headers = response.headers();
+        assert_eq!(headers["x-content-type-options"], "nosniff", "{path}");
+        assert_eq!(headers["x-frame-options"], "DENY", "{path}");
+        assert_eq!(
+            headers["content-security-policy"],
+            "frame-ancestors 'none'",
+            "{path}"
+        );
+    }
+}
