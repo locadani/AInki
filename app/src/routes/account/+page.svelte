@@ -85,7 +85,9 @@
 	}
 
 	$effect(() => {
-		if (feedback?.message) draft.save(feedbackKey, feedback.message);
+		if (!feedback) return;
+		if (feedback.message) draft.save(feedbackKey, feedback.message);
+		else draft.clear(feedbackKey);
 	});
 
 	function askPassword() {
