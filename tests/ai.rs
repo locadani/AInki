@@ -1025,7 +1025,7 @@ async fn a_problem_with_the_word_says_what_was_given(pool: PgPool) {
 
     for (word, sentence, heard) in [
         (" __problem__ ", "", "__problem__"),
-        ("gelmk", "A __problem__.", "A __problem__."),
+        ("gelmk", "A __problem__.", "gelmk"),
     ] {
         let answer = ada.card(word, sentence).await;
 

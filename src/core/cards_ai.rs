@@ -198,8 +198,14 @@ async fn ask(
         Error::AiSilent
     })?;
     if card.problem {
+        // The word is what is in doubt, also when a sentence came with it.
+        let word = if request.target.is_empty() {
+            request.input
+        } else {
+            request.target
+        };
         return Err(Error::WordProblem {
-            heard: request.input.to_string(),
+            heard: word.to_string(),
         });
     }
     let trimmed = |text: String| text.trim().to_string();
