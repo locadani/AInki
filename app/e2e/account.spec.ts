@@ -325,3 +325,23 @@ test('typed feedback outlives the session, until sent or cancelled', async ({ pa
 	await button(page, 'Send feedback').click();
 	await expect(field(page, 'Your message')).toHaveValue('');
 });
+
+test('feedback emptied before the session ends does not bring older text back', async ({
+	page,
+	context
+}) => {
+	const username = await join(page);
+	await openAccount(page);
+	await button(page, 'Send feedback').click();
+	await field(page, 'Your message').fill('Older text.');
+	await field(page, 'Your message').fill('');
+	await context.clearCookies();
+	await page.getByRole('dialog', { name: 'Send feedback' }).getByRole('button', { name: 'Send', exact: true }).click();
+	await expect(heading(page, 'Log in')).toBeVisible();
+	await logIn(page, username);
+	await expect(heading(page, 'Decks')).toBeVisible();
+
+	await openAccount(page);
+	await button(page, 'Send feedback').click();
+	await expect(field(page, 'Your message')).toHaveValue('');
+});

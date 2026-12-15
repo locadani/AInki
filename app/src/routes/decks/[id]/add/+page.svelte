@@ -18,6 +18,7 @@
 	import { draft } from '#lib/draft.ts';
 	import { errorText, t } from '#lib/i18n/index.ts';
 	import { once } from '#lib/once.ts';
+	import { VOICE } from '#lib/features.ts';
 	import { record, type Recording } from '#lib/recorder.ts';
 	import { hasSession, session } from '#lib/session.svelte.ts';
 
@@ -276,7 +277,7 @@
 						readonly={busy}
 						bind:value={word}
 					/>
-					{#if !word}
+					{#if VOICE && !word}
 						<RoundButton
 							label={t('say_word')}
 							icon="mic"
@@ -298,7 +299,7 @@
 						readonly={busy}
 						bind:value={sentence}
 					/>
-					{#if !sentence}
+					{#if VOICE && !sentence}
 						<RoundButton
 							label={t('say_sentence')}
 							icon="mic"

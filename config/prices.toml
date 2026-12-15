@@ -33,6 +33,15 @@
 # per_minute = ...   # or both token prices, if the model is billed by tokens
 # max_per_call = ...
 
+# Writes the cards. Standard prices, up to 272,000 input tokens (our prompts are
+# far smaller). The app sets no cache option, so the cache-write rates ($1.25
+# and $2.50) are not used: 1.0 is the highest input rate that can apply.
+[[price]]
+provider = "openai"
+model = "gpt-6.1-terra"
+input_per_million = 1.0
+output_per_million = 5.0
+
 # The fake provider of the tests. Made-up prices: nothing is paid.
 [[price]]
 provider = "fake"

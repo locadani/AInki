@@ -2,6 +2,8 @@
  * "ev", "casa"; "__problem__" and "__silent__" in the input fail on purpose. */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
+import { VOICE } from '../src/lib/features.ts';
+
 import {
 	alert,
 	button,
@@ -123,9 +125,9 @@ test('the add screen asks for a word, and a sentence if there is one', async ({ 
 	await expect(field(page, 'Sentence')).toHaveAttribute('placeholder', 'A sentence with the word');
 	await expect(page.getByRole('textbox')).toHaveCount(2);
 	// Back, a mic for each field, "Write it yourself": and nothing to make cards from.
-	await expect(page.getByRole('button')).toHaveCount(4);
-	await expect(button(page, 'Say the word')).toBeVisible();
-	await expect(button(page, 'Say the sentence')).toBeVisible();
+	await expect(page.getByRole('button')).toHaveCount(VOICE ? 4 : 2);
+	await expect(button(page, 'Say the word')).toHaveCount(VOICE ? 1 : 0);
+	await expect(button(page, 'Say the sentence')).toHaveCount(VOICE ? 1 : 0);
 
 	// The sentence is optional: alone it makes nothing.
 	await field(page, 'Sentence').fill('Ev büyük.');
@@ -488,6 +490,8 @@ test('what is left on purpose is not kept', async ({ page }) => {
 });
 
 // Voice. The fake microphone makes a sound, and the fake AI hears the word "ev".
+// These run only when the microphone is on (src/lib/features.ts).
+const voiceTest = VOICE ? test : test.skip;
 const VOICE_URL = '**/api/decks/*/ai/voice';
 const LISTENING = 'Listening… tap when done';
 const BLOCKED = 'Allow the microphone, or type instead.';
@@ -522,7 +526,7 @@ async function say(page: Page, what: 'word' | 'sentence') {
 	await button(page, 'Stop recording').click();
 }
 
-test('a mic fills its own field with what was heard, and makes no card', async ({ page }) => {
+voiceTest('a mic fills its own field with what was heard, and makes no card', async ({ page }) => {
 	await adding(page);
 	const voice = await watch(page, VOICE_URL);
 	await field(page, 'Sentence').fill('Ev büyük.');
@@ -551,7 +555,7 @@ test('a mic fills its own field with what was heard, and makes no card', async (
 	await expect(page.getByText('Heard')).toHaveCount(0);
 });
 
-test('the sentence mic fills the sentence only, and makes no card', async ({ page }) => {
+voiceTest('the sentence mic fills the sentence only, and makes no card', async ({ page }) => {
 	await adding(page);
 	await say(page, 'sentence');
 	await expect(field(page, 'Sentence')).toHaveValue('ev');
@@ -561,7 +565,7 @@ test('the sentence mic fills the sentence only, and makes no card', async ({ pag
 	await expect(button(page, 'Make cards')).toHaveCount(0);
 });
 
-test('the recording goes as one multipart "audio" and the microphone is let go', async ({
+voiceTest('the recording goes as one multipart "audio" and the microphone is let go', async ({
 	page
 }) => {
 	await adding(page);
@@ -591,7 +595,7 @@ test('the recording goes as one multipart "audio" and the microphone is let go',
 	expect(await live(page)).toBe(0);
 });
 
-test('a stop and a mic tapped twice send one recording, and nothing can be used meanwhile', async ({
+voiceTest('a stop and a mic tapped twice send one recording, and nothing can be used meanwhile', async ({
 	page
 }) => {
 	await adding(page);
@@ -617,7 +621,7 @@ test('a stop and a mic tapped twice send one recording, and nothing can be used 
 	expect(voice.sent).toHaveLength(1);
 });
 
-test('what is heard is cut to the length of its field', async ({ page }) => {
+voiceTest('what is heard is cut to the length of its field', async ({ page }) => {
 	await adding(page);
 	await answer(page, VOICE_URL, 200, { heard: 'a'.repeat(150) });
 	await say(page, 'word');
@@ -629,7 +633,7 @@ test('what is heard is cut to the length of its field', async ({ page }) => {
 	await expect(field(page, 'Sentence')).toHaveValue('b'.repeat(500));
 });
 
-test('a blocked microphone says so, and typing still works', async ({ page }) => {
+voiceTest('a blocked microphone says so, and typing still works', async ({ page }) => {
 	await adding(page);
 	await page.evaluate(() => {
 		navigator.mediaDevices.getUserMedia = () =>
@@ -649,7 +653,7 @@ test('a blocked microphone says so, and typing still works', async ({ page }) =>
 	expect(voice.sent).toHaveLength(0);
 });
 
-test('nothing heard says so and keeps what was typed', async ({ page }) => {
+voiceTest('nothing heard says so and keeps what was typed', async ({ page }) => {
 	await adding(page);
 	await answer(page, VOICE_URL, 400, { error: 'nothing_heard' });
 	await field(page, 'Sentence').fill('Ev büyük.');
@@ -665,7 +669,7 @@ for (const [name, status, body, shown] of [
 	['a failed call', 500, { error: 'failed' }, FAILED],
 	['a silent AI', 502, { error: 'ai_silent' }, SILENT]
 ] as const) {
-	test(`${name} on a recording says so and keeps what was typed`, async ({ page }) => {
+	voiceTest(`${name} on a recording says so and keeps what was typed`, async ({ page }) => {
 		await adding(page);
 		await answer(page, VOICE_URL, status, body);
 		await field(page, 'Word').fill('ev');
@@ -676,7 +680,7 @@ for (const [name, status, body, shown] of [
 	});
 }
 
-test('the limit shows its popup on a recording', async ({ page }) => {
+voiceTest('the limit shows its popup on a recording', async ({ page }) => {
 	await adding(page);
 	await answer(page, VOICE_URL, 429, limit('day'));
 	await field(page, 'Sentence').fill('Ev büyük.');
@@ -685,7 +689,7 @@ test('the limit shows its popup on a recording', async ({ page }) => {
 	await expect(field(page, 'Sentence')).toHaveValue('Ev büyük.');
 });
 
-test('a recording stops by itself at 60 seconds', async ({ page }) => {
+voiceTest('a recording stops by itself at 60 seconds', async ({ page }) => {
 	await adding(page);
 	await page.clock.install();
 	const voice = await watch(page, VOICE_URL);
@@ -699,7 +703,7 @@ test('a recording stops by itself at 60 seconds', async ({ page }) => {
 	expect(voice.sent).toHaveLength(1);
 });
 
-test('leaving the screen cancels the recording and lets the microphone go', async ({ page }) => {
+voiceTest('leaving the screen cancels the recording and lets the microphone go', async ({ page }) => {
 	await adding(page);
 	await spyOnMicrophone(page);
 	await page.reload();

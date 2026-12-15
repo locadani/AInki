@@ -4,7 +4,7 @@ THE REQUEST
 What the learner typed or said: {{input}}
 The word they want from that sentence: {{target}}
 
-The input is a word, or a sentence that contains the wanted word. A spoken request may also include instructions such as "add the word ..." in any language: use it to find the word and the sentence, and do not put the instructions on the card.
+The input is a word, or a sentence that contains the wanted word. It was typed, or written down from speech.
 The word may be misspelled, or misheard in a transcript. Work out which {{learning_language}} word was meant. With a sentence, find the word there.
 If you cannot work out which word is wanted, report a problem instead of guessing. Do the same for a sentence when nothing says which word is wanted.
 With a sentence, use the meaning the word has in it. Otherwise use its most common meaning.
