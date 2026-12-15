@@ -78,7 +78,8 @@ async function watch(page: Page, url: string, { held = false } = {}) {
 	const waiting = new Promise<void>((resolve) => (release = resolve));
 	if (!held) release();
 	await page.route(url, async (route) => {
-		sent.push(route.request().postDataJSON());
+		// A recording is not JSON.
+		sent.push(route.request().headers()['content-type']?.includes('json') ? route.request().postDataJSON() : 'sound');
 		await waiting;
 		await route.continue();
 	});
@@ -121,8 +122,10 @@ test('the add screen asks for a word, and a sentence if there is one', async ({ 
 	await expect(field(page, 'Sentence')).toHaveAttribute('maxlength', '500');
 	await expect(field(page, 'Sentence')).toHaveAttribute('placeholder', 'A sentence with the word');
 	await expect(page.getByRole('textbox')).toHaveCount(2);
-	// Back and "Write it yourself": no mic yet, and nothing to make cards from.
-	await expect(page.getByRole('button')).toHaveCount(2);
+	// Back, a mic for each field, "Write it yourself": and nothing to make cards from.
+	await expect(page.getByRole('button')).toHaveCount(4);
+	await expect(button(page, 'Say the word')).toBeVisible();
+	await expect(button(page, 'Say the sentence')).toBeVisible();
 
 	// The sentence is optional: alone it makes nothing.
 	await field(page, 'Sentence').fill('Ev büyük.');
@@ -482,4 +485,232 @@ test('what is left on purpose is not kept', async ({ page }) => {
 	await button(page, 'Back to the deck').click();
 	await button(page, 'kitap libro').click();
 	await expect(field(page, 'Translation')).toHaveValue('libro');
+});
+
+// Voice. The fake microphone makes a sound, and the fake AI hears the word "ev".
+const VOICE_URL = '**/api/decks/*/ai/voice';
+const LISTENING = 'Listening… tap when done';
+const BLOCKED = 'Allow the microphone, or type instead.';
+
+/** Keeps the streams the page gets, to see whether the microphone was let go. */
+const spyOnMicrophone = (page: Page) =>
+	page.addInitScript(() => {
+		const streams: MediaStream[] = [];
+		(window as any).__streams = streams;
+		const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+		navigator.mediaDevices.getUserMedia = async (constraints) => {
+			const stream = await get(constraints);
+			streams.push(stream);
+			return stream;
+		};
+	});
+
+/** How many tracks of the microphone are still live. */
+const live = (page: Page) =>
+	page.evaluate(
+		() =>
+			((window as any).__streams as MediaStream[])
+				.flatMap((stream) => stream.getTracks())
+				.filter((track) => track.readyState === 'live').length
+	);
+
+/** Taps a mic and, a moment later, the stop button. */
+async function say(page: Page, what: 'word' | 'sentence') {
+	await button(page, `Say the ${what}`).click();
+	await expect(text(page, LISTENING)).toBeVisible();
+	await page.waitForTimeout(300);
+	await button(page, 'Stop recording').click();
+}
+
+test('a mic fills its own field with what was heard, and makes no card', async ({ page }) => {
+	await adding(page);
+	const voice = await watch(page, VOICE_URL);
+	await field(page, 'Sentence').fill('Ev büyük.');
+
+	await button(page, 'Say the word').click();
+	await expect(text(page, LISTENING)).toBeVisible();
+	await expect(text(page, 'Say the word.')).toBeVisible();
+	await expect(page.getByRole('textbox')).toHaveCount(0);
+	await page.waitForTimeout(300);
+	await button(page, 'Stop recording').click();
+
+	await expect(field(page, 'Word')).toHaveValue('ev');
+	await expect(field(page, 'Sentence')).toHaveValue('Ev büyük.');
+	expect(voice.sent).toHaveLength(1);
+	// Still the input screen, with the make button now there and the word's mic gone.
+	await expect(heading(page, 'Add to Turkish')).toBeVisible();
+	await expect(button(page, 'Say the word')).toHaveCount(0);
+	await expect(button(page, 'Make cards')).toBeVisible();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+
+	// Typing is still allowed on what was heard.
+	await field(page, 'Word').fill('evi');
+	await button(page, 'Make cards').click();
+	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
+	await expect(text(page, 'You typed the word “evi” and the sentence “Ev büyük.”')).toBeVisible();
+	await expect(page.getByText('Heard')).toHaveCount(0);
+});
+
+test('the sentence mic fills the sentence only, and makes no card', async ({ page }) => {
+	await adding(page);
+	await say(page, 'sentence');
+	await expect(field(page, 'Sentence')).toHaveValue('ev');
+	await expect(field(page, 'Word')).toHaveValue('');
+	await expect(button(page, 'Say the sentence')).toHaveCount(0);
+	await expect(button(page, 'Say the word')).toBeVisible();
+	await expect(button(page, 'Make cards')).toHaveCount(0);
+});
+
+test('the recording goes as one multipart "audio" and the microphone is let go', async ({
+	page
+}) => {
+	await adding(page);
+	await spyOnMicrophone(page);
+	await page.reload();
+	await expect(heading(page, 'Add to Turkish')).toBeVisible();
+	const requests: { type: string; size: number }[] = [];
+	await page.route(VOICE_URL, (route) => {
+		const request = route.request();
+		requests.push({
+			type: request.headers()['content-type'] ?? '',
+			size: request.postDataBuffer()?.length ?? 0
+		});
+		return route.continue();
+	});
+
+	await button(page, 'Say the word').click();
+	await expect(text(page, LISTENING)).toBeVisible();
+	expect(await live(page)).toBeGreaterThan(0);
+	await page.waitForTimeout(300);
+	await button(page, 'Stop recording').click();
+	await expect(field(page, 'Word')).toHaveValue('ev');
+
+	expect(requests).toHaveLength(1);
+	expect(requests[0].type).toMatch(/^multipart\/form-data; boundary=/);
+	expect(requests[0].size).toBeGreaterThan(200);
+	expect(await live(page)).toBe(0);
+});
+
+test('a stop and a mic tapped twice send one recording, and nothing can be used meanwhile', async ({
+	page
+}) => {
+	await adding(page);
+	await field(page, 'Sentence').fill('Ev büyük.');
+	const voice = await watch(page, VOICE_URL, { held: true });
+
+	await button(page, 'Say the word').dblclick();
+	await expect(text(page, LISTENING)).toBeVisible();
+	await page.waitForTimeout(300);
+	await button(page, 'Stop recording').dblclick();
+
+	// On its way: the fields and the mics do not work.
+	await expect(heading(page, 'Add to Turkish')).toBeVisible();
+	await expect(field(page, 'Word')).toHaveAttribute('readonly', '');
+	await expect(field(page, 'Sentence')).toHaveAttribute('readonly', '');
+	await expect(button(page, 'Say the word')).toBeDisabled();
+	await expect(button(page, 'Write it yourself')).toBeDisabled();
+	await expect.poll(() => voice.sent.length).toBe(1);
+	voice.release();
+
+	await expect(field(page, 'Word')).toHaveValue('ev');
+	await expect(field(page, 'Word')).not.toHaveAttribute('readonly', '');
+	expect(voice.sent).toHaveLength(1);
+});
+
+test('what is heard is cut to the length of its field', async ({ page }) => {
+	await adding(page);
+	await answer(page, VOICE_URL, 200, { heard: 'a'.repeat(150) });
+	await say(page, 'word');
+	await expect(field(page, 'Word')).toHaveValue('a'.repeat(100));
+
+	await page.unroute(VOICE_URL);
+	await answer(page, VOICE_URL, 200, { heard: 'b'.repeat(600) });
+	await say(page, 'sentence');
+	await expect(field(page, 'Sentence')).toHaveValue('b'.repeat(500));
+});
+
+test('a blocked microphone says so, and typing still works', async ({ page }) => {
+	await adding(page);
+	await page.evaluate(() => {
+		navigator.mediaDevices.getUserMedia = () =>
+			Promise.reject(new DOMException('no', 'NotAllowedError'));
+	});
+	const voice = await watch(page, VOICE_URL);
+	await field(page, 'Sentence').fill('Ev büyük.');
+
+	await button(page, 'Say the word').click();
+	await expect(alert(page)).toHaveText(BLOCKED);
+	await expect(heading(page, 'Add to Turkish')).toBeVisible();
+	await expect(field(page, 'Sentence')).toHaveValue('Ev büyük.');
+
+	await field(page, 'Word').fill('ev');
+	await button(page, 'Make cards').click();
+	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
+	expect(voice.sent).toHaveLength(0);
+});
+
+test('nothing heard says so and keeps what was typed', async ({ page }) => {
+	await adding(page);
+	await answer(page, VOICE_URL, 400, { error: 'nothing_heard' });
+	await field(page, 'Sentence').fill('Ev büyük.');
+	await say(page, 'word');
+
+	await expect(alert(page)).toHaveText("We didn't hear you well. Try again.");
+	await expect(field(page, 'Word')).toHaveValue('');
+	await expect(field(page, 'Sentence')).toHaveValue('Ev büyük.');
+	await expect(button(page, 'Say the word')).toBeEnabled();
+});
+
+for (const [name, status, body, shown] of [
+	['a failed call', 500, { error: 'failed' }, FAILED],
+	['a silent AI', 502, { error: 'ai_silent' }, SILENT]
+] as const) {
+	test(`${name} on a recording says so and keeps what was typed`, async ({ page }) => {
+		await adding(page);
+		await answer(page, VOICE_URL, status, body);
+		await field(page, 'Word').fill('ev');
+		await say(page, 'sentence');
+		await expect(alert(page)).toHaveText(shown);
+		await expect(field(page, 'Word')).toHaveValue('ev');
+		await expect(field(page, 'Sentence')).toHaveValue('');
+	});
+}
+
+test('the limit shows its popup on a recording', async ({ page }) => {
+	await adding(page);
+	await answer(page, VOICE_URL, 429, limit('day'));
+	await field(page, 'Sentence').fill('Ev büyük.');
+	await say(page, 'word');
+	await expect(dialog(page, 'Daily AI limit reached')).toBeVisible();
+	await expect(field(page, 'Sentence')).toHaveValue('Ev büyük.');
+});
+
+test('a recording stops by itself at 60 seconds', async ({ page }) => {
+	await adding(page);
+	await page.clock.install();
+	const voice = await watch(page, VOICE_URL);
+	await button(page, 'Say the word').click();
+	await expect(text(page, LISTENING)).toBeVisible();
+	await page.clock.runFor(59_000);
+	await expect(text(page, LISTENING)).toBeVisible();
+	expect(voice.sent).toHaveLength(0);
+	await page.clock.runFor(1_500);
+	await expect(field(page, 'Word')).toHaveValue('ev');
+	expect(voice.sent).toHaveLength(1);
+});
+
+test('leaving the screen cancels the recording and lets the microphone go', async ({ page }) => {
+	await adding(page);
+	await spyOnMicrophone(page);
+	await page.reload();
+	const voice = await watch(page, VOICE_URL);
+	await button(page, 'Say the word').click();
+	await expect(text(page, LISTENING)).toBeVisible();
+	expect(await live(page)).toBeGreaterThan(0);
+
+	await button(page, 'Back to decks').click();
+	await expect(heading(page, 'Decks')).toBeVisible();
+	await expect.poll(() => live(page)).toBe(0);
+	await page.waitForTimeout(500);
+	expect(voice.sent).toHaveLength(0);
 });

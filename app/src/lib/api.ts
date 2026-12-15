@@ -26,11 +26,14 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 	const request: RequestInit =
 		body === undefined
 			? { method }
-			: {
-					method,
-					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify(body)
-				};
+			: body instanceof FormData
+				? // The browser adds the type, and the boundary.
+					{ method, body }
+				: {
+						method,
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify(body)
+					};
 	let response: Response;
 	let answer: any;
 	try {

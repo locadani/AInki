@@ -12,11 +12,13 @@
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import RegenerateDialog from '#lib/components/RegenerateDialog.svelte';
+	import RoundButton from '#lib/components/RoundButton.svelte';
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import type { Deck } from '#lib/decks.ts';
 	import { draft } from '#lib/draft.ts';
 	import { errorText, t } from '#lib/i18n/index.ts';
 	import { once } from '#lib/once.ts';
+	import { record, type Recording } from '#lib/recorder.ts';
 	import { hasSession, session } from '#lib/session.svelte.ts';
 
 	/** What the AI made the cards from. */
@@ -69,6 +71,14 @@
 	let failure = $state('');
 	let problem = $state<ApiError | null>(null);
 	let making = $state(false);
+	/** The field being said, while the microphone is on. */
+	let listening = $state<'word' | 'sentence' | null>(null);
+	/** While the microphone starts, or a recording is on its way. */
+	let hearing = $state(false);
+	let recording: Recording | null = null;
+	let left = false;
+	/** Nothing is typed or tapped while one of these runs. */
+	const busy = $derived(making || hearing);
 	let regenerating = $state(false);
 	/** Whether the last thing done here was saving cards. */
 	let saved = $state(false);
@@ -90,6 +100,9 @@
 	});
 	// Left on purpose: with no session, the screen was taken away instead.
 	onDestroy(() => {
+		// Nothing is sent, and the microphone is let go.
+		left = true;
+		recording?.cancel();
 		if (hasSession()) draft.clear(key);
 	});
 
@@ -141,6 +154,43 @@
 			else failure = caught instanceof ApiError ? caught.code : 'failed';
 		} finally {
 			making = false;
+		}
+	});
+
+	const LIMITS = { word: 100, sentence: 500 };
+
+	/** Records, writes down what was said and puts it in the field `which`. */
+	const listen = once(async (which: 'word' | 'sentence') => {
+		saved = false;
+		failure = '';
+		hearing = true;
+		try {
+			const started = await record();
+			// The screen went while the microphone was asked for.
+			if (left) return started.cancel();
+			recording = started;
+			listening = which;
+			const sound = await started.finished;
+			recording = null;
+			listening = null;
+			// Cancelled: the screen was left.
+			if (!sound) return;
+			// Nothing was recorded: nothing is worth sending.
+			if (sound.size === 0) throw new ApiError('nothing_heard');
+			const form = new FormData();
+			form.append('audio', sound);
+			const { heard } = await api<{ heard: string }>('POST', `${url}/ai/voice`, form);
+			// What is sent is what is seen, so the rest is cut off here.
+			const text = [...heard].slice(0, LIMITS[which]).join('');
+			if (which === 'word') word = text;
+			else sentence = text;
+		} catch (caught) {
+			if (hasPopup(caught)) problem = caught;
+			else failure = caught instanceof ApiError ? caught.code : 'failed';
+		} finally {
+			recording = null;
+			listening = null;
+			hearing = false;
 		}
 	});
 
@@ -197,43 +247,86 @@
 	{#if saved}
 		<div class="saved"><Notice text={t('cards_saved', { name: deck.name })} /></div>
 	{/if}
-	<div class="input">
-		<div>
-			<p class="heading">{t('add_heading')}</p>
-			<p class="explanation">{t('add_explanation')}</p>
+	{#if listening}
+		<div class="listening">
+			<RoundButton
+				label={t('stop_recording')}
+				icon="square"
+				large
+				onpress={() => recording?.stop()}
+			/>
+			<b role="status">{t('listening')}</b>
+			<p>{t(listening === 'word' ? 'say_word_hint' : 'say_sentence_hint')}</p>
 		</div>
-		<Field
-			label={t('word')}
-			placeholder={t('word_placeholder')}
-			maxlength={100}
-			autocomplete="off"
-			readonly={making}
-			bind:value={word}
-		/>
-		<Field
-			label={t('sentence')}
-			placeholder={t('sentence_placeholder')}
-			maxlength={500}
-			autocomplete="off"
-			readonly={making}
-			bind:value={sentence}
-		/>
-		{#if word.trim()}
+	{:else}
+		<div class="input">
+			<div>
+				<p class="heading">{t('add_heading')}</p>
+				<p class="explanation">{t('add_explanation')}</p>
+			</div>
+			<div class="said">
+				<span>{t('word')}</span>
+				<div>
+					<Field
+						label={t('word')}
+						hideLabel
+						placeholder={t('word_placeholder')}
+						maxlength={100}
+						autocomplete="off"
+						readonly={busy}
+						bind:value={word}
+					/>
+					{#if !word}
+						<RoundButton
+							label={t('say_word')}
+							icon="mic"
+							disabled={busy}
+							onpress={() => listen('word')}
+						/>
+					{/if}
+				</div>
+			</div>
+			<div class="said">
+				<span>{t('sentence')}</span>
+				<div>
+					<Field
+						label={t('sentence')}
+						hideLabel
+						placeholder={t('sentence_placeholder')}
+						maxlength={500}
+						autocomplete="off"
+						readonly={busy}
+						bind:value={sentence}
+					/>
+					{#if !sentence}
+						<RoundButton
+							label={t('say_sentence')}
+							icon="mic"
+							disabled={busy}
+							onpress={() => listen('sentence')}
+						/>
+					{/if}
+				</div>
+			</div>
 			<div class="make">
 				{#if failure}<Notice kind="error" text={errorText(failure)} />{/if}
-				<Button label={t('make_cards')} disabled={making} onpress={make} />
+				{#if word.trim()}
+					<Button label={t('make_cards')} disabled={busy} onpress={make} />
+				{/if}
 			</div>
-		{/if}
-	</div>
+		</div>
+	{/if}
 	<div class="rest"></div>
-	<div class="by-hand">
-		<Button
-			label={t('write_yourself')}
-			kind="underlined"
-			disabled={making}
-			onpress={writeByHand}
-		/>
-	</div>
+	{#if !listening}
+		<div class="by-hand">
+			<Button
+				label={t('write_yourself')}
+				kind="underlined"
+				disabled={busy}
+				onpress={writeByHand}
+			/>
+		</div>
+	{/if}
 {:else if deck && cards}
 	<ScreenHeader
 		title={t('cards_for', { name: deck.name })}
@@ -328,6 +421,48 @@
 		margin: 0;
 		color: var(--muted);
 		font-size: 15px;
+		line-height: 1.5;
+	}
+
+	.said {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		font-size: 15px;
+		font-weight: 700;
+	}
+
+	.said > div {
+		display: flex;
+		gap: 10px;
+		align-items: center;
+	}
+
+	.said > div > :global(label) {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.listening {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 12px;
+		padding: 24px;
+		text-align: center;
+	}
+
+	.listening b {
+		margin-top: 12px;
+		font-size: 18px;
+	}
+
+	.listening p {
+		margin: 0;
+		color: var(--muted);
+		font-size: 16px;
 		line-height: 1.5;
 	}
 

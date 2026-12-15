@@ -12,7 +12,11 @@ export default defineConfig({
 		viewport: { width: 390, height: 844 },
 		locale: 'en-GB',
 		timezoneId: 'Europe/Zurich',
-		trace: 'retain-on-failure'
+		trace: 'retain-on-failure',
+		// A made-up microphone that is allowed without asking.
+		launchOptions: {
+			args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
+		}
 	},
 	webServer: {
 		command: 'sh e2e/server.sh',
