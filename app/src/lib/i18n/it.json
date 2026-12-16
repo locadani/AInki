@@ -90,7 +90,7 @@
 	"detail.normal": "Normale",
 	"detail.detailed": "Dettagliata",
 	"ai_note": "Nota per l’IA",
-	"ai_note_count": "{count} di 200 caratteri",
+	"ai_note_count": "{count} di 10000 caratteri",
 	"study_settings": "Studio",
 	"additional_settings": "Altre impostazioni",
 	"new_per_day": "Carte nuove al giorno",

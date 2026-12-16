@@ -217,8 +217,8 @@ test('the settings of a deck are saved', async ({ page }) => {
 	await expect(field(page, 'Focus on')).toHaveValue('');
 	await expect(field(page, 'Focus on')).toHaveAttribute('maxlength', '200');
 	await expect(field(page, 'Explanation detail')).toHaveValue('normal');
-	await expect(field(page, 'Note for the AI')).toHaveAttribute('maxlength', '200');
-	await expect(page.getByText('0 of 200 characters')).toBeVisible();
+	await expect(field(page, 'Note for the AI')).toHaveAttribute('maxlength', '10000');
+	await expect(page.getByText('0 of 10000 characters')).toBeVisible();
 	await expect(field(page, 'New cards per day')).toHaveValue('20');
 	await expect(field(page, 'Reviews per day')).toHaveValue('200');
 
@@ -251,7 +251,7 @@ test('the settings of a deck are saved', async ({ page }) => {
 	await field(page, 'Focus on').fill('Suffixes');
 	await field(page, 'Explanation detail').selectOption({ label: 'Detailed' });
 	await field(page, 'Note for the AI').fill('Use Istanbul');
-	await expect(page.getByText('12 of 200 characters')).toBeVisible();
+	await expect(page.getByText('12 of 10000 characters')).toBeVisible();
 	await field(page, 'New card steps (minutes)').fill('2, 20');
 	await field(page, 'Target retention (%)').fill('85');
 	await field(page, 'New cards per day').fill('');

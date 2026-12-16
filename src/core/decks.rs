@@ -8,7 +8,8 @@ use uuid::Uuid;
 use super::{Error, Result, languages::Language};
 
 const MAX_NAME_CHARS: usize = 100;
-const MAX_NOTE_CHARS: usize = 200;
+const MAX_FOCUS_CHARS: usize = 200;
+const MAX_NOTE_CHARS: usize = 10_000;
 const MAX_LEARNING_STEPS: usize = 5;
 const MINUTES_PER_DAY: i64 = 24 * 60;
 const LEVELS: [&str; 6] = ["A1", "A2", "B1", "B2", "C1", "C2"];
@@ -70,14 +71,14 @@ impl Settings {
         }
         self.relearning_step = self.relearning_step.clamp(1, MINUTES_PER_DAY);
         self.max_interval_years = self.max_interval_years.clamp(1, 100);
-        shorten(&mut self.focus);
-        shorten(&mut self.ai_note);
+        shorten(&mut self.focus, MAX_FOCUS_CHARS);
+        shorten(&mut self.ai_note, MAX_NOTE_CHARS);
         Ok(self)
     }
 }
 
-fn shorten(text: &mut String) {
-    if let Some((end, _)) = text.char_indices().nth(MAX_NOTE_CHARS) {
+fn shorten(text: &mut String, max: usize) {
+    if let Some((end, _)) = text.char_indices().nth(max) {
         text.truncate(end);
     }
 }

@@ -90,7 +90,7 @@
 	"detail.normal": "Normal",
 	"detail.detailed": "Detailed",
 	"ai_note": "Note for the AI",
-	"ai_note_count": "{count} of 200 characters",
+	"ai_note_count": "{count} of 10000 characters",
 	"study_settings": "Study",
 	"additional_settings": "Additional settings",
 	"new_per_day": "New cards per day",

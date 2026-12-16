@@ -291,14 +291,14 @@ async fn settings_out_of_range_are_pulled_into_range(pool: PgPool) {
         "new_per_day": 10000, "reviews_per_day": 5_000_000_000_i64, "retention_percent": 100,
         "learning_steps": [1441, 2, 3, 4, 5, 6], "relearning_step": 2000,
         "max_interval_years": 101,
-        "focus": "ş".repeat(201), "ai_note": "x".repeat(500),
+        "focus": "ş".repeat(201), "ai_note": "x".repeat(10_001),
     }));
     assert_eq!(save(&mut a, id, above).await, done());
     let expected = settings_with(json!({
         "new_per_day": 9999, "reviews_per_day": 9999, "retention_percent": 99,
         "learning_steps": [1440, 2, 3, 4, 5], "relearning_step": 1440,
         "max_interval_years": 100,
-        "focus": "ş".repeat(200), "ai_note": "x".repeat(200),
+        "focus": "ş".repeat(200), "ai_note": "x".repeat(10_000),
     }));
     assert_eq!(settings(&mut a, id).await, expected);
 

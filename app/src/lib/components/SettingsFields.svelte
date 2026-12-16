@@ -35,7 +35,7 @@
 	label={t('ai_note')}
 	type="textarea"
 	rows={3}
-	maxlength={200}
+	maxlength={10000}
 	hint={t('ai_note_count', { count: form.note.length })}
 	bind:value={form.note}
 />
