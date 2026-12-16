@@ -1,13 +1,12 @@
-//! The prompt a card is made with: the standard one built in, or the one an
-//! admin uploaded last. The shape of the reply is not part of it: code passes it
-//! as a schema, so that no upload can break it.
+//! The prompt a card is made with: the one an admin uploaded last. The first
+//! one is put in the database by a migration; nothing is built into the program,
+//! so changing the prompt never needs a deploy. The shape of the reply is not
+//! part of it: code passes it as a schema, so that no upload can break it.
 
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{Error, Result};
-
-const STANDARD: &str = include_str!("../../prompts/standard.txt");
 
 /// The largest prompt that can be uploaded, in bytes.
 const MAX_BYTES: usize = 65_536;
@@ -29,11 +28,11 @@ pub struct Values<'a> {
 
 /// The prompt in use.
 pub async fn current(pool: &PgPool) -> Result<String> {
-    let uploaded: Option<String> =
+    let latest: Option<String> =
         sqlx::query_scalar("select body from prompts order by uploaded_at desc limit 1")
             .fetch_optional(pool)
             .await?;
-    Ok(uploaded.unwrap_or_else(|| STANDARD.to_string()))
+    latest.ok_or_else(|| Error::Internal("the prompts table is empty".to_string()))
 }
 
 /// Puts `file` in the place of the prompt in use.
@@ -190,12 +189,13 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_standard_prompt_uses_every_placeholder_and_no_other() {
+    #[sqlx::test]
+    async fn the_first_prompt_uses_every_placeholder_and_no_other(pool: PgPool) {
+        let first = current(&pool).await.unwrap();
         for name in NAMES {
-            assert!(STANDARD.contains(&format!("{{{{{name}}}}}")), "{name}");
+            assert!(first.contains(&format!("{{{{{name}}}}}")), "{name}");
         }
-        assert!(!fill(STANDARD, &Values::default()).contains("{{"));
+        assert!(!fill(&first, &Values::default()).contains("{{"));
     }
 
     #[test]
@@ -222,7 +222,7 @@ mod tests {
 
     #[sqlx::test]
     async fn the_latest_upload_wins(pool: PgPool) {
-        assert_eq!(current(&pool).await.unwrap(), STANDARD);
+        assert!(!current(&pool).await.unwrap().is_empty());
 
         upload(&pool, b"first {{input}}").await.unwrap();
         assert_eq!(current(&pool).await.unwrap(), "first {{input}}");
@@ -247,11 +247,12 @@ mod tests {
             &too_long,
         ];
 
+        let before = current(&pool).await.unwrap();
         for file in files {
             let result = upload(&pool, file).await;
             assert!(matches!(result, Err(Error::BadPromptFile)), "{result:?}");
         }
-        assert_eq!(current(&pool).await.unwrap(), STANDARD);
+        assert_eq!(current(&pool).await.unwrap(), before);
 
         upload(&pool, &too_long[1..]).await.unwrap();
     }

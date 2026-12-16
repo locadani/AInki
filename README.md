@@ -1,4 +1,4 @@
-# Anki Web (working title)
+# AInki
 
 A self-hosted, multi-user spaced repetition app written in Rust. You can add cards from anywhere with an internet connection, not only from a desktop.
 
@@ -57,7 +57,7 @@ The main design rule: **`core` never depends on Axum.** It returns a typed `core
 ## Tech stack
 
 - [Axum](https://github.com/tokio-rs/axum): web framework
-- [sqlx](https://github.com/launchbadge/sqlx) with PostgreSQL 17: database access and migrations
+- [sqlx](https://github.com/launchbadge/sqlx) with PostgreSQL 18: database access and migrations
 - [SvelteKit](https://svelte.dev/docs/kit) with TypeScript and Vitest: the web app
 
 ## Running locally

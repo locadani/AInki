@@ -20,7 +20,7 @@ BACKUP_REMOTE=remote:anki-backups \
 
 - `BACKUP_REMOTE` is an [rclone](https://rclone.org) destination. Without rclone
   installed it can instead be an existing local folder (used for testing).
-- Needs `pg_dump` and `pg_restore` of PostgreSQL 17 or newer on the machine. If
+- Needs `pg_dump` and `pg_restore` of PostgreSQL 18 or newer on the machine. If
   they are not installed, `PG_DUMP` and `PG_RESTORE` can name another command
   that reads and writes through stdin/stdout, for example with the development
   database in Docker:
