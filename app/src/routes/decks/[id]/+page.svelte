@@ -32,6 +32,8 @@
 	let notes = $state<Row[]>([]);
 	let query = $state('');
 	let searchFailure = $state('');
+	/** How many cards the deck has: what an empty search lists. */
+	let total = $state(0);
 	/** Whether the deck has no card at all: an empty search lists every one. */
 	const empty = $derived(!query && !notes.length);
 	/** Which search is the latest: an earlier one may answer after it. */
@@ -69,6 +71,7 @@
 			]);
 			decks = all;
 			notes = found;
+			total = found.length;
 			deck = one;
 		} catch {
 			failed = true;
@@ -84,6 +87,7 @@
 			const found = await search(typed);
 			if (mine !== searches) return;
 			notes = found;
+			if (!typed) total = found.length;
 			searchFailure = '';
 		} catch (caught) {
 			if (mine === searches) searchFailure = code(caught);
@@ -165,6 +169,7 @@
 	<div class="top">
 		<ScreenHeader
 			title={deck.name}
+			note={total ? t(total === 1 ? 'card_count_one' : 'card_count_other', { n: total }) : undefined}
 			backLabel={t('back_to_decks')}
 			onback={() => goto('/')}
 			onmenu={() => (menuOpen = true)}
@@ -187,19 +192,19 @@
 				<Button label={t('delete_deck')} kind="dangerMenu" onpress={askDelete} />
 			</div>
 		{/if}
+		<div class="search">
+			<Field
+				label={t('search_cards')}
+				hideLabel
+				type="search"
+				placeholder={t('search_cards')}
+				autocomplete="off"
+				bind:value={() => query, find}
+			/>
+			{#if searchFailure}<Notice kind="error" text={errorText(searchFailure)} />{/if}
+		</div>
 	</div>
 
-	<div class="search">
-		<Field
-			label={t('search_cards')}
-			hideLabel
-			type="search"
-			placeholder={t('search_cards')}
-			autocomplete="off"
-			bind:value={() => query, find}
-		/>
-		{#if searchFailure}<Notice kind="error" text={errorText(searchFailure)} />{/if}
-	</div>
 	<div class="notes" class:none={empty}>
 		{#each notes as note (note.id)}
 			<button type="button" onclick={() => goto(`/cards/${note.id}`)}>
@@ -265,8 +270,12 @@
 {/if}
 
 <style>
+	/* The header and the search stay in sight however far the list is scrolled. */
 	.top {
-		position: relative;
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		background: var(--page);
 	}
 
 	.search {

@@ -124,6 +124,8 @@
 	"search_cards": "Cerca carte",
 	"no_match": "Nessuna carta corrisponde alla ricerca.",
 	"no_cards": "Ancora nessuna carta.",
+	"card_count_one": "1 carta",
+	"card_count_other": "{n} carte",
 	"choose": "Scegli",
 	"edit_card": "Modifica carta",
 	"delete_card": "Elimina carta",
