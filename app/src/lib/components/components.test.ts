@@ -1,12 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { setLanguage } from '#lib/i18n/index.ts';
 
 import Button from './Button.svelte';
 import DeckRow from './DeckRow.svelte';
 import Dialog from './Dialog.svelte';
+import Combobox from './Combobox.svelte';
 import Field from './Field.svelte';
 import Notice from './Notice.svelte';
 import QrCode from './QrCode.svelte';
@@ -153,6 +154,45 @@ describe('Select', () => {
 		expect(select.value).toBe('en');
 		await fireEvent.change(select, { target: { value: 'it' } });
 		expect(chosen).toBe('it');
+	});
+});
+
+describe('Combobox', () => {
+	const options = ['Italian', 'Turkish', 'Turkmen'];
+	const names = () => screen.queryAllByRole('option').map((one) => one.textContent?.trim());
+
+	// jsdom does not scroll.
+	beforeAll(() => {
+		Element.prototype.scrollIntoView = () => {};
+	});
+
+	it('narrows the choices as it is typed and fills the box with the one picked', async () => {
+		render(Combobox, { label: 'Language', options });
+		const box = screen.getByRole<HTMLInputElement>('combobox', { name: 'Language' });
+		await fireEvent.focus(box);
+		expect(names()).toEqual(['Italian', 'Turkish', 'Turkmen']);
+
+		await fireEvent.input(box, { target: { value: 'turk' } });
+		expect(names()).toEqual(['Turkish', 'Turkmen']);
+
+		await fireEvent.click(screen.getByRole('option', { name: 'Turkmen' }));
+		expect(box.value).toBe('Turkmen');
+		expect(names()).toEqual([]);
+	});
+
+	it('is moved with the arrow keys, chosen with Enter and closed with Escape', async () => {
+		render(Combobox, { label: 'Language', options });
+		const box = screen.getByRole<HTMLInputElement>('combobox', { name: 'Language' });
+		await fireEvent.focus(box);
+		await fireEvent.keyDown(box, { key: 'ArrowDown' });
+		await fireEvent.keyDown(box, { key: 'ArrowDown' });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		expect(box.value).toBe('Turkish');
+
+		await fireEvent.click(box);
+		expect(names()).toHaveLength(3);
+		await fireEvent.keyDown(box, { key: 'Escape' });
+		expect(names()).toEqual([]);
 	});
 });
 

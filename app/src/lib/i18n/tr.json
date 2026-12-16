@@ -61,7 +61,7 @@
 	"no_decks_text": "Kelime eklemeye başlamak için bir deste oluştur.",
 	"name": "Ad",
 	"deck_name": "Deste adı",
-	"inside": "Üst deste",
+	"parent_deck": "Üst deste (isteğe bağlı)",
 	"no_other_deck": "Hiçbiri",
 	"same_languages": "Öğrenilen: {languages}, en üstteki destedeki gibi.",
 	"language_pair": "{learning} ({starting} dilinden)",

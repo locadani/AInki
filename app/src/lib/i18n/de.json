@@ -61,7 +61,7 @@
 	"no_decks_text": "Erstelle einen Stapel, um Wörter hinzuzufügen.",
 	"name": "Name",
 	"deck_name": "Name des Stapels",
-	"inside": "Innerhalb von",
+	"parent_deck": "Übergeordneter Stapel (optional)",
 	"no_other_deck": "Keinem anderen Stapel",
 	"same_languages": "Du lernst {languages}, wie im obersten Stapel.",
 	"language_pair": "{learning} von {starting} aus",

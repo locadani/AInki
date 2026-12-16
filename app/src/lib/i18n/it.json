@@ -61,7 +61,7 @@
 	"no_decks_text": "Crea un mazzo per iniziare ad aggiungere parole.",
 	"name": "Nome",
 	"deck_name": "Nome del mazzo",
-	"inside": "Dentro",
+	"parent_deck": "Mazzo principale (facoltativo)",
 	"no_other_deck": "Nessun altro mazzo",
 	"same_languages": "Studi {languages}, come nel mazzo principale.",
 	"language_pair": "{learning} da {starting}",

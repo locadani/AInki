@@ -57,7 +57,7 @@ export async function create(page: Page, name: string, inside?: string) {
 	await newDeck(page);
 	await field(page, 'Name').fill(name);
 	if (inside) {
-		await field(page, 'Inside').selectOption({ label: inside });
+		await field(page, 'Parent deck (optional)').selectOption({ label: inside });
 	} else {
 		await field(page, 'Learning language').fill('Turkish');
 		await field(page, 'Starting language').fill('Italian');

@@ -11,7 +11,6 @@
 		maxlength,
 		autocomplete,
 		rows = 3,
-		list,
 		max,
 		readonly = false
 	}: {
@@ -25,8 +24,6 @@
 		maxlength?: number;
 		autocomplete?: FullAutoFill;
 		rows?: number;
-		/** The id of a `datalist` with suggestions. */
-		list?: string;
 		/** The latest date of a `date` field. */
 		max?: string;
 		readonly?: boolean;
@@ -64,7 +61,6 @@
 			{maxlength}
 			{placeholder}
 			{autocomplete}
-			{list}
 			{max}
 			{readonly}
 			oninput={typed}

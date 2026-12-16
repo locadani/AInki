@@ -23,7 +23,7 @@ test('decks are made, nested, renamed and deleted', async ({ page }) => {
 
 	await newDeck(page);
 	await field(page, 'Name').fill('Verbs');
-	await field(page, 'Inside').selectOption({ label: 'Turkish' });
+	await field(page, 'Parent deck (optional)').selectOption({ label: 'Turkish' });
 	await expect(page.getByText('Learning Turkish from Italian, like the top deck.')).toBeVisible();
 	await expect(field(page, 'Learning language')).toHaveCount(0);
 	await button(page, 'Create deck').click();
@@ -156,7 +156,8 @@ test('the languages are offered in the language of the app', async ({ page }) =>
 	await button(page, 'Save').click();
 
 	await button(page, 'Nuovo mazzo').first().click();
-	await expect(page.locator('datalist option[value="turco"]')).toHaveCount(1);
+	await field(page, 'Lingua da imparare').click();
+	await expect(page.getByRole('option', { name: 'turco', exact: true })).toBeVisible();
 	await field(page, 'Nome').fill(username);
 	await field(page, 'Lingua da imparare').fill('Turco');
 	await field(page, 'Lingua di partenza').fill('italiano');
@@ -164,7 +165,7 @@ test('the languages are offered in the language of the app', async ({ page }) =>
 	await expect(row(page, username)).toBeVisible();
 
 	await button(page, 'Nuovo mazzo').click();
-	await field(page, 'Dentro').selectOption({ label: username });
+	await field(page, 'Mazzo principale (facoltativo)').selectOption({ label: username });
 	await expect(
 		page.getByText('Studi turco da italiano, come nel mazzo principale.')
 	).toBeVisible();
