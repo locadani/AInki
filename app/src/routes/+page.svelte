@@ -82,7 +82,7 @@
 <style>
 	.brand {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: space-between;
 		padding: 20px 16px 0;
 	}
@@ -98,6 +98,9 @@
 		flex: none;
 		width: 44px;
 		height: 44px;
+		/* The logo's word sits low in its image (the sparkles take the top), so
+		   its middle is about two thirds down; the icon is centred on that. */
+		margin-top: 7px;
 		border-radius: 12px;
 		background: transparent;
 	}
@@ -110,7 +113,11 @@
 	}
 
 	h1 {
+		min-width: 0;
 		margin: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 		font-size: 28px;
 	}
 
@@ -119,6 +126,7 @@
 		flex: none;
 		width: auto;
 		padding-right: 0;
+		white-space: nowrap;
 	}
 
 	.list {
