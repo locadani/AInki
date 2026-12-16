@@ -124,6 +124,8 @@
 	"search_cards": "Kartlarda ara",
 	"no_match": "Aramanla eşleşen kart yok.",
 	"no_cards": "Henüz kart yok.",
+	"card_count_one": "1 kart",
+	"card_count_other": "{n} kart",
 	"choose": "Seç",
 	"edit_card": "Kartı düzenle",
 	"delete_card": "Kartı sil",

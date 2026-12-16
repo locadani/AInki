@@ -124,6 +124,8 @@
 	"search_cards": "Karten suchen",
 	"no_match": "Keine Karte passt zu deiner Suche.",
 	"no_cards": "Noch keine Karten.",
+	"card_count_one": "1 Karte",
+	"card_count_other": "{n} Karten",
 	"choose": "Auswählen",
 	"edit_card": "Karte bearbeiten",
 	"delete_card": "Karte löschen",

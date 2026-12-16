@@ -124,6 +124,8 @@
 	"search_cards": "Search cards",
 	"no_match": "No cards match your search.",
 	"no_cards": "No cards yet.",
+	"card_count_one": "1 card",
+	"card_count_other": "{n} cards",
 	"choose": "Choose",
 	"edit_card": "Edit card",
 	"delete_card": "Delete card",
