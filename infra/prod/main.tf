@@ -23,8 +23,8 @@ module "app" {
   }
 
   # Attach a secret only once it has a version (infra/README.md).
-  attach_database_url = false
-  attached_secrets    = []
+  attach_database_url = true
+  attached_secrets    = ["OPENAI_API_KEY"]
 
   depends_on = [google_project_service.apis]
 }
