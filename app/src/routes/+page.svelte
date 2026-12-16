@@ -42,16 +42,16 @@
 	const newDeck = () => goto('/decks/new');
 </script>
 
-<img class="logo" src="/logo.svg" alt="AInki" />
+<div class="brand">
+	<img class="logo" src="/logo.svg" alt="AInki" />
+	<button type="button" aria-label={t('account')} onclick={() => goto('/account')}>
+		<Icon name="circle-user" size={26} />
+	</button>
+</div>
 
 <header>
 	<h1>{t('decks')}</h1>
-	<div>
-		<Button label={t('new_deck')} kind="link" onpress={newDeck} />
-		<button type="button" aria-label={t('account')} onclick={() => goto('/account')}>
-			<Icon name="circle-user" size={26} />
-		</button>
-	</div>
+	<Button label={t('new_deck')} kind="link" onpress={newDeck} />
 </header>
 
 {#if failed}
@@ -80,10 +80,26 @@
 {/if}
 
 <style>
+	.brand {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 20px 16px 0;
+	}
+
 	.logo {
-		align-self: flex-start;
 		height: 44px;
-		margin: 20px 16px 0;
+	}
+
+	.brand button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		width: 44px;
+		height: 44px;
+		border-radius: 12px;
+		background: transparent;
 	}
 
 	header {
@@ -93,28 +109,16 @@
 		padding: 12px 16px 12px;
 	}
 
-	header div {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-	}
-
 	h1 {
 		margin: 0;
 		font-size: 28px;
 	}
 
-	/* Not the "New deck" one, which `Button` styles. */
-	header div > button:last-child {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		/* "New deck" takes all the width it can get. */
+	/* Its text ends where the account icon above it ends, at the right edge. */
+	header :global(button) {
 		flex: none;
-		width: 44px;
-		height: 44px;
-		border-radius: 12px;
-		background: transparent;
+		width: auto;
+		padding-right: 0;
 	}
 
 	.list {
