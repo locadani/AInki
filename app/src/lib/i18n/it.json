@@ -91,6 +91,8 @@
 	"detail.detailed": "Dettagliata",
 	"ai_note": "Nota per l’IA",
 	"ai_note_count": "{count} di 10000 caratteri",
+	"focus_tip": "Un argomento o una situazione su cui devono vertere le frasi di esempio, per esempio \"viaggi\" o \"lavoro\".",
+	"ai_note_tip": "Qualsiasi altra cosa l'IA debba sapere quando scrive le carte di questo mazzo, per esempio come preferisci le spiegazioni. Viene inviata con ogni carta che l'IA crea per questo mazzo.",
 	"study_settings": "Studio",
 	"additional_settings": "Altre impostazioni",
 	"new_per_day": "Carte nuove al giorno",

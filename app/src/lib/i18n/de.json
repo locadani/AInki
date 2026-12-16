@@ -91,6 +91,8 @@
 	"detail.detailed": "Ausführlich",
 	"ai_note": "Hinweis für die KI",
 	"ai_note_count": "{count} von 10000 Zeichen",
+	"focus_tip": "Ein Thema oder eine Situation, um die es in den Beispielsätzen gehen soll, zum Beispiel \"Reisen\" oder \"Arbeit\".",
+	"ai_note_tip": "Alles, was die KI beim Schreiben der Karten für dieses Deck noch wissen soll, zum Beispiel wie du Erklärungen magst. Es wird mit jeder Karte gesendet, die die KI für dieses Deck erstellt.",
 	"study_settings": "Lernen",
 	"additional_settings": "Weitere Einstellungen",
 	"new_per_day": "Neue Karten pro Tag",

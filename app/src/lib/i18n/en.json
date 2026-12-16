@@ -91,6 +91,8 @@
 	"detail.detailed": "Detailed",
 	"ai_note": "Note for the AI",
 	"ai_note_count": "{count} of 10000 characters",
+	"focus_tip": "A topic or situation the example sentences should be about, for example \"travel\" or \"work\".",
+	"ai_note_tip": "Anything else the AI should know when it writes cards for this deck, for example how you like explanations to be written. It is sent with every card the AI makes for this deck.",
 	"study_settings": "Study",
 	"additional_settings": "Additional settings",
 	"new_per_day": "New cards per day",
