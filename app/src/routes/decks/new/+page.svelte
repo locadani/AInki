@@ -9,10 +9,12 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import SettingsFields from '#lib/components/SettingsFields.svelte';
 	import { languageName, path, rows, tree, type Deck, type Language } from '#lib/decks.ts';
 	import { errorText, t } from '#lib/i18n/index.ts';
 	import { language } from '#lib/i18n/language.svelte.ts';
 	import { once } from '#lib/once.ts';
+	import { starting as startingSettings, toSettings } from '#lib/settings.ts';
 
 	let decks = $state<Deck[]>([]);
 	let languages = $state<Language[]>([]);
@@ -25,6 +27,9 @@
 	let learning = $state('');
 	let starting = $state('');
 	let failure = $state('');
+	let settings = $state(startingSettings());
+	/** The one settings explanation that shows. */
+	let tip = $state('');
 	/** The codes of the chosen parent's languages, once the server has said. */
 	let inherited = $state<{ learning: string; starting: string }>();
 
@@ -88,9 +93,15 @@
 
 	const create = once(async () => {
 		failure = '';
+		const chosen = toSettings(settings);
+		// A subdeck takes the settings of its parent.
+		if (!parent && !chosen) {
+			failure = 'empty_fields';
+			return;
+		}
 		const deck = parent
 			? { name, parent_id: parent }
-			: { name, learning: codeOf(learning), starting: codeOf(starting) };
+			: { name, learning: codeOf(learning), starting: codeOf(starting), settings: chosen };
 		try {
 			await api('POST', '/api/decks', deck);
 			await goto('/');
@@ -138,8 +149,18 @@
 				options={suggestions}
 				bind:value={starting}
 			/>
+			<SettingsFields bind:form={settings} bind:tip choose />
 		{/if}
 	</div>
+
+	{#if tip}
+		<button
+			type="button"
+			class="elsewhere"
+			aria-label={t('close_explanation')}
+			onclick={() => (tip = '')}
+		></button>
+	{/if}
 
 	<div class="bottom">
 		{#if failure}<Notice kind="error" text={errorText(failure)} />{/if}
@@ -165,6 +186,14 @@
 
 	p b {
 		color: var(--ink);
+	}
+
+	/* The settings explanations close on a tap elsewhere. */
+	.elsewhere {
+		position: fixed;
+		inset: 0;
+		z-index: 1;
+		background: transparent;
 	}
 
 	.bottom {

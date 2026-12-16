@@ -230,6 +230,27 @@ async fn a_subdeck_uses_the_top_decks_languages(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_top_deck_can_be_made_with_its_settings(pool: PgPool) {
+    let (mut a, _) = user(&pool, "anna").await;
+    let chosen = settings_with(json!({
+        "level": "C1",
+        "detail": "short",
+        "focus": "verbs",
+        "new_per_day": 5,
+    }));
+    let mut deck = top("Turkish");
+    deck["settings"] = chosen.clone();
+    let turkish = made(&mut a, deck).await;
+    assert_eq!(settings(&mut a, turkish).await, chosen);
+
+    // Not a level the app offers.
+    let mut deck = top("German");
+    deck["settings"] = settings_with(json!({"level": ""}));
+    assert_eq!(create(&mut a, deck).await, refused(400, "failed"));
+    assert_eq!(names(&mut a).await, ["Turkish"]);
+}
+
+#[sqlx::test]
 async fn a_subdeck_starts_with_a_copy_of_its_parents_settings(pool: PgPool) {
     let (mut a, _) = user(&pool, "anna").await;
     let turkish = made(&mut a, top("Turkish")).await;
@@ -455,6 +476,7 @@ async fn deleting_a_deck_takes_a_subdeck_being_made_in_it(pool: PgPool) {
             parent_id: Some(turkish),
             learning: None,
             starting: None,
+            settings: None,
         };
         decks::create(&other, a_id, deck).await
     });

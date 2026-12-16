@@ -52,6 +52,12 @@ export const row = (page: Page, name: string) =>
 // Without decks, "New deck" is both in the header and in the middle.
 export const newDeck = (page: Page) => button(page, 'New deck').first().click();
 
+/** The level and detail a new top deck cannot be made without. */
+export async function chooseSettings(page: Page) {
+	await field(page, 'Level').selectOption('B1');
+	await field(page, 'Explanation detail').selectOption({ label: 'Normal' });
+}
+
 /** A new deck, from the list and back to it. */
 export async function create(page: Page, name: string, inside?: string) {
 	await newDeck(page);
@@ -61,6 +67,7 @@ export async function create(page: Page, name: string, inside?: string) {
 	} else {
 		await field(page, 'Learning language').fill('Turkish');
 		await field(page, 'Starting language').fill('Italian');
+		await chooseSettings(page);
 	}
 	await button(page, 'Create deck').click();
 	await expect(heading(page, 'Decks')).toBeVisible();
