@@ -72,41 +72,40 @@ What it showed:
 5. Test the microphone on a real phone over HTTPS: never done.
 6. The app must show the heard word and let the user correct it.
 
-## Open: does OpenAI bill a call that is cut off?
+## Does OpenAI bill a call that is cut off? Not when cut early
 
-The app records the maximum possible cost when a call gets no answer. The question is
+The app records the maximum possible cost when a call gets no answer. The question was
 whether OpenAI really bills such a call. No official statement was found.
 
-`cutoff.py` sent one `gpt-6-luna` request (Responses API, up to 4000 output tokens, a
-full answer costs at most $0.002018) and cut the connection after 1.0 s, on 2026-12-14
-at 16:48 UTC, in a separate OpenAI project. Do not rerun it before reading the result,
-or the numbers mix.
+`cutoff.py` sends one `gpt-6-luna` request (Responses API, up to 4000 output tokens, a
+full answer costs at most $0.002018) and cuts the connection after 1.0 s, in a separate
+OpenAI project ("Tests project").
 
-Result so far: on 2026-12-15 at about 09:40 UTC (17 hours after the cut) Analytics >
-Usage of the test project, Dec 9 to 15, showed 0 requests, 0 input tokens and 0 output
-tokens, and Spend showed $0.00. That points to "not billed", but it is not final:
-less than 24 hours had passed, and the dashboard had never shown any request of this
-project, so it could also lag or be reading the wrong project.
+- 2026-12-14 16:48 UTC, first cut: the dashboard showed nothing. Not valid evidence: the
+  prepaid credits had probably expired in September 2026 (first payment September 2025),
+  so the call may have been refused anyway.
+- 2026-12-16 13:35 UTC, control: `cutoff.py --full`, the same request left to finish
+  (after a top-up; a first attempt at 13:18 had failed with 429 `credit_balance_exhausted`).
+  OpenAI reported 36 input and 4000 output tokens, $0.002004, 35 s. The dashboard showed
+  it: 1 request, 4036 tokens. So the dashboard reads this project.
+- 2026-12-16 13:44 UTC, second cut, with credits: the dashboard still shows 1 request,
+  the control. The cut call was not counted.
 
-To settle it:
-1. After 16:48 UTC on 2026-12-15, read the same three numbers again.
-2. Then run `python3 cutoff.py --full`: the same request left to finish (at most about
-   $0.002). It prints the usage OpenAI reports. If the dashboard then shows that
-   request, it does read this project, and the earlier zero means the cut-off request was
-   not counted. If it shows nothing for the full run too, the dashboard is not a
-   usable check.
+Result: a request cut after 1 s, before any answer, is not billed.
 
-Reading the numbers:
-- all zero after 24 hours, with the full run showing up: not billed;
-- input only: billed for input;
-- output in the tens or hundreds: billed up to about the cut;
-- output in the thousands: billed in full.
+Limits of the test:
+- Only an early cut. At 1 s the model had barely started. The app waits 60 s
+  (`TIMEOUT` in `src/core/ai/mod.rs`) and this answer needed 35 s, so a real timeout may
+  fall after the answer was generated.
+- Text only (transcription is not covered); one run is one observation.
+- It closes the whole connection, while a Rust HTTP/2 client may cancel only the request.
+- The maximum counts prompt bytes while the JSON schema adds input tokens.
 
-Limits of the test: text only (transcription is not covered); it closes the whole
-connection, while a Rust HTTP/2 client may cancel only the request; one run is one
-observation; the maximum counts prompt bytes while the JSON schema adds input tokens.
-If not billed, the rule would charge users for calls we do not pay for, and the rule
-should be reconsidered.
+The rule today: the app writes the maximum cost before the call and keeps it when the
+call ends in `AiError::NoAnswer` (timeout, broken connection, HTTP 5xx or 408, unreadable
+reply); only a clear 4xx (`Refused`) is settled at 0. The rule stays for now, because
+early cuts are only part of what `NoAnswer` covers. The next test is a cut after 10 to
+30 s, and the same with the Rust client, before settling `NoAnswer` below the maximum.
 
 ## Still to think through: languages other than German
 
