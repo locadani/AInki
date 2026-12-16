@@ -121,6 +121,7 @@
 	"cards_saved": "{name} destesine 2 kart kaydedildi",
 	"search_cards": "Kartlarda ara",
 	"no_match": "Aramanla eşleşen kart yok.",
+	"no_cards": "Henüz kart yok.",
 	"edit_card": "Kartı düzenle",
 	"delete_card": "Kartı sil",
 	"delete_card_title": "Bu kart silinsin mi?",
