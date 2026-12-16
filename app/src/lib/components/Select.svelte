@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
+
 	let {
 		label,
 		value = $bindable(''),
@@ -14,6 +16,7 @@
 
 <label>
 	{#if !hideLabel}<span>{label}</span>{/if}
+	<span class="box">
 	<select
 		class="control"
 		aria-label={label}
@@ -24,6 +27,8 @@
 			<option value={option.value}>{option.label}</option>
 		{/each}
 	</select>
+	<Icon name="chevron-down" size={20} />
+	</span>
 </label>
 
 <style>
@@ -35,7 +40,23 @@
 		font-weight: 700;
 	}
 
+	.box {
+		position: relative;
+		display: block;
+	}
+
+	/* The arrow is drawn here, so it can sit as far from the edge as the text does. */
 	select.control {
+		appearance: none;
+		padding-right: 44px;
 		font-size: 16px;
+	}
+
+	.box :global(svg) {
+		position: absolute;
+		top: 50%;
+		right: 12px;
+		translate: 0 -50%;
+		pointer-events: none;
 	}
 </style>

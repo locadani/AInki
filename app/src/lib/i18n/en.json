@@ -61,7 +61,7 @@
 	"no_decks_text": "Create a deck to start adding words.",
 	"name": "Name",
 	"deck_name": "Deck name",
-	"inside": "Inside",
+	"parent_deck": "Parent deck (optional)",
 	"no_other_deck": "No other deck",
 	"same_languages": "Learning {languages}, like the top deck.",
 	"language_pair": "{learning} from {starting}",

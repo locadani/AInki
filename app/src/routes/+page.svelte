@@ -42,6 +42,8 @@
 	const newDeck = () => goto('/decks/new');
 </script>
 
+<img class="logo" src="/logo.svg" alt="AInki" />
+
 <header>
 	<h1>{t('decks')}</h1>
 	<div>
@@ -78,11 +80,17 @@
 {/if}
 
 <style>
+	.logo {
+		align-self: flex-start;
+		height: 44px;
+		margin: 20px 16px 0;
+	}
+
 	header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 22px 16px 12px;
+		padding: 12px 16px 12px;
 	}
 
 	header div {

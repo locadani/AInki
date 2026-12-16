@@ -6,6 +6,7 @@
 </script>
 
 <div>
+	<img class="logo" src="/logo.svg" alt="AInki" />
 	<h1>{title}</h1>
 	{@render children()}
 </div>
@@ -18,6 +19,11 @@
 		justify-content: center;
 		gap: 16px;
 		padding: 24px;
+	}
+
+	.logo {
+		align-self: flex-start;
+		height: 56px;
 	}
 
 	h1 {

@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { ApiError, api } from '#lib/api.ts';
 	import Button from '#lib/components/Button.svelte';
+	import Combobox from '#lib/components/Combobox.svelte';
 	import Failed from '#lib/components/Failed.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -64,8 +65,9 @@
 			name: languageName(code, english_name, language.code)
 		}))
 	);
+	// Two codes can have the same name; it is listed once.
 	const suggestions = $derived(
-		named.map((one) => one.name).sort((a, b) => a.localeCompare(b, language.code))
+		[...new Set(named.map((one) => one.name))].sort((a, b) => a.localeCompare(b, language.code))
 	);
 
 	/** The code of the language typed, or nothing when it is none of the list. */
@@ -111,7 +113,7 @@
 			autocomplete="off"
 			bind:value={name}
 		/>
-		<Select label={t('inside')} options={parents} bind:value={parent} />
+		<Select label={t('parent_deck')} options={parents} bind:value={parent} />
 		{#if parent}
 			{#if inherited}
 				<p>
@@ -124,23 +126,16 @@
 				</p>
 			{/if}
 		{:else}
-			<datalist id="languages">
-				{#each suggestions as suggestion}
-					<option value={suggestion}></option>
-				{/each}
-			</datalist>
-			<Field
+			<Combobox
 				label={t('learning_language')}
 				placeholder={t('search_languages')}
-				list="languages"
-				autocomplete="off"
+				options={suggestions}
 				bind:value={learning}
 			/>
-			<Field
+			<Combobox
 				label={t('starting_language')}
 				placeholder={t('search_languages')}
-				list="languages"
-				autocomplete="off"
+				options={suggestions}
 				bind:value={starting}
 			/>
 		{/if}
