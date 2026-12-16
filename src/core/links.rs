@@ -143,6 +143,11 @@ pub async fn accept_invite(pool: &PgPool, token: &str, account: NewAccount) -> R
         time_zone: &account.time_zone,
     };
     let id = users::insert(&mut *tx, user).await?;
+    sqlx::query("update links set accepted_by = $2 where token_hash = $1")
+        .bind(token::digest(token))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(id)
 }

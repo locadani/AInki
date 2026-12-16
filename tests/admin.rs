@@ -67,6 +67,112 @@ async fn an_invite_lasts_the_days_asked_for(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn the_invitations_are_listed_by_status_and_extended(pool: PgPool) {
+    let (mut boss, _) = make_admin(&pool).await;
+    let (_, waiting) = boss.post("/api/admin/invites", json!({"days": 3})).await;
+    let (_, old) = boss.post("/api/admin/invites", json!({"days": 3})).await;
+    let (_, taken) = boss.post("/api/admin/invites", json!({"days": 3})).await;
+
+    let account = links::NewAccount {
+        username: "carla".to_string(),
+        password: PASSWORD.to_string(),
+        app_language: "en".to_string(),
+        time_zone: "UTC".to_string(),
+    };
+    links::accept_invite(&pool, taken["token"].as_str().unwrap(), account)
+        .await
+        .unwrap();
+
+    let (status, list) = boss.get("/api/admin/invites").await;
+    assert_eq!(status, 200, "{list}");
+    assert_eq!(list.as_array().unwrap().len(), 3);
+    let id_of = |status: &str, list: &Value| {
+        let found: Vec<&Value> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|one| one["status"] == status)
+            .collect();
+        found
+            .first()
+            .map(|one| one["id"].as_str().unwrap().to_string())
+    };
+    let accepted = boss.get("/api/admin/invites?status=accepted").await.1;
+    assert_eq!(accepted.as_array().unwrap().len(), 1);
+    assert_eq!(accepted[0]["accepted_by"], "carla");
+    assert!(accepted[0]["used_at"].is_string());
+
+    // Two are pending; one of them is made to have expired.
+    let pending = boss.get("/api/admin/invites?status=pending").await.1;
+    assert_eq!(pending.as_array().unwrap().len(), 2);
+    let expired_id = pending[0]["id"].as_str().unwrap().to_string();
+    let waiting_id = pending[1]["id"].as_str().unwrap().to_string();
+    sqlx::query(
+        "update links set expires_at = now() - interval '2 days' where token_hash = decode($1, 'hex')",
+    )
+    .bind(&expired_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let list = boss.get("/api/admin/invites").await.1;
+    assert_eq!(id_of("expired", &list), Some(expired_id.clone()));
+    assert_eq!(id_of("pending", &list), Some(waiting_id.clone()));
+    assert_eq!(
+        boss.get("/api/admin/invites?status=expired")
+            .await
+            .1
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        boss.get("/api/admin/invites?status=other").await,
+        (
+            StatusCode::from_u16(400).unwrap(),
+            json!({"error": "failed"})
+        )
+    );
+    let _ = (waiting, old);
+
+    // An expired invitation lives again for the days given, from now.
+    let path = format!("/api/admin/invites/{expired_id}/extend");
+    let (status, answer) = boss.post(&path, json!({"days": 5})).await;
+    assert_eq!(status, 200, "{answer}");
+    let expires: DateTime<Utc> = answer["expires_at"].as_str().unwrap().parse().unwrap();
+    assert!((119..=120).contains(&(expires - Utc::now()).num_hours()));
+
+    // One that still works gets the days added to its expiry.
+    let path = format!("/api/admin/invites/{waiting_id}/extend");
+    let (_, answer) = boss.post(&path, json!({"days": 2})).await;
+    let expires: DateTime<Utc> = answer["expires_at"].as_str().unwrap().parse().unwrap();
+    assert!((119..=120).contains(&(expires - Utc::now()).num_hours()));
+    assert_eq!(
+        boss.get("/api/admin/invites?status=expired").await.1,
+        json!([])
+    );
+
+    // Not an accepted one, an unknown one, or a number of days out of range.
+    let gone = (
+        StatusCode::from_u16(404).unwrap(),
+        json!({"error": "not_found"}),
+    );
+    let accepted_path = format!(
+        "/api/admin/invites/{}/extend",
+        accepted[0]["id"].as_str().unwrap()
+    );
+    assert_eq!(boss.post(&accepted_path, json!({"days": 1})).await, gone);
+    for id in ["nothing", &"0".repeat(64)] {
+        let path = format!("/api/admin/invites/{id}/extend");
+        assert_eq!(boss.post(&path, json!({"days": 1})).await, gone);
+    }
+    for days in [0, 366] {
+        let (status, _) = boss.post(&path, json!({"days": days})).await;
+        assert_eq!(status, 400);
+    }
+}
+
+#[sqlx::test]
 async fn the_list_has_everyone_and_counts_both_end_days_in_utc(pool: PgPool) {
     let (mut boss, boss_id) = make_admin(&pool).await;
     let (_, anna) = user(&pool, "anna").await;
@@ -579,6 +685,12 @@ async fn core_functions_refuse_whoever_is_not_the_admin(pool: PgPool) {
     let day = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
     let nope = |error: anki::core::Error| matches!(error, anki::core::Error::NotFound);
     assert!(nope(admin::invite(&pool, anna, 1).await.unwrap_err()));
+    assert!(nope(admin::invites(&pool, anna, None).await.unwrap_err()));
+    assert!(nope(
+        admin::extend_invite(&pool, anna, &"0".repeat(64), 1)
+            .await
+            .unwrap_err()
+    ));
     assert!(nope(admin::users(&pool, anna, day, day).await.unwrap_err()));
     assert!(nope(
         admin::user_page(&pool, anna, bea, Utc::now())

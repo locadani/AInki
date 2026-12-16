@@ -26,7 +26,8 @@ use crate::{
 
 pub(super) fn router() -> Router<AppState> {
     Router::new()
-        .route("/admin/invites", post(invite))
+        .route("/admin/invites", get(invites).post(invite))
+        .route("/admin/invites/{id}/extend", post(extend_invite))
         .route("/admin/users", get(users))
         .route("/admin/users/{id}", get(user))
         .route("/admin/users/{id}/limit", put(set_limit))
@@ -54,6 +55,30 @@ async fn invite(
 ) -> Result<axum::Json<admin::Invite>, ApiError> {
     let invite = admin::invite(&state.pool, admin.id, form.days).await?;
     Ok(axum::Json(invite))
+}
+
+#[derive(Deserialize)]
+struct InviteFilter {
+    status: Option<String>,
+}
+
+async fn invites(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Query(filter): Query<InviteFilter>,
+) -> Result<axum::Json<Vec<admin::InviteRow>>, ApiError> {
+    let rows = admin::invites(&state.pool, admin.id, filter.status.as_deref()).await?;
+    Ok(axum::Json(rows))
+}
+
+async fn extend_invite(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(form): Json<NewInvite>,
+) -> Result<axum::Json<Value>, ApiError> {
+    let expires_at = admin::extend_invite(&state.pool, admin.id, &id, form.days).await?;
+    Ok(axum::Json(json!({ "expires_at": expires_at })))
 }
 
 #[derive(Deserialize)]

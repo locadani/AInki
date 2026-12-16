@@ -89,6 +89,58 @@ test('an invitation has a link and a QR code, and the person who follows it is l
 	await expect(text(again, 'This link no longer works. Ask for a new one.')).toBeVisible();
 });
 
+test('the invitations are listed, filtered and extended', async ({ page, browser }) => {
+	await admin(page);
+	const username = await invited(page, browser);
+	await button(page, 'Invite a user').click();
+	await expect(heading(page, 'Invitations')).toBeVisible();
+
+	await field(page, 'Link expires after (days)').fill('2');
+	await button(page, 'Create invitation').click();
+	await expect(page.getByText(/^Works once\. Expires on /)).toBeVisible();
+	const token = (await page.locator('.url').innerText()).split('/').pop();
+
+	const items = page.getByRole('listitem');
+	const accepted = items.filter({ hasText: `Accepted by ${username}` });
+	await expect(items.filter({ hasText: 'Pending' }).first()).toContainText('Expires on');
+	await expect(accepted).toHaveCount(1);
+	await expect(accepted.getByRole('button', { name: 'Extend' })).toHaveCount(0);
+
+	await field(page, 'Status').selectOption({ label: 'Accepted' });
+	await expect(accepted).toHaveCount(1);
+	await expect(items.filter({ hasText: 'Pending' })).toHaveCount(0);
+
+	// Made to have expired on a day of its own, it can be extended all the same.
+	const where = `token_hash = sha256('${token}'::bytea)`;
+	sql(`update links set expires_at = now() - interval '123 days' where ${where}`);
+	const iso = sql(
+		`select to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from links where ${where}`
+	);
+	const day = await page.evaluate(
+		(value) =>
+			new Date(value).toLocaleDateString('en-GB', {
+				day: 'numeric',
+				month: 'short',
+				year: 'numeric'
+			}),
+		iso
+	);
+	await field(page, 'Status').selectOption({ label: 'Expired' });
+	const mine = items.filter({ hasText: `Expired on ${day}` });
+	await expect(mine).toHaveCount(1);
+	await mine.getByRole('button', { name: 'Extend' }).click();
+	await field(page, 'Extend by (days)').fill('0');
+	await button(page, 'Extend').last().click();
+	await expect(alert(page)).toHaveText('Enter a number of days from 1 to 365.');
+	await field(page, 'Extend by (days)').fill('130');
+	await button(page, 'Extend').last().click();
+	await expect(mine).toHaveCount(0);
+
+	await field(page, 'Status').selectOption({ label: 'Pending' });
+	await expect(items.filter({ hasText: 'Pending' }).first()).toContainText('Expires on');
+	expect(sql(`select expires_at > now() from links where ${where}`)).toBe('t');
+});
+
 test('the user list is searched, filtered and ordered', async ({ page, browser }) => {
 	await admin(page);
 	const first = await invited(page, browser);
