@@ -51,6 +51,78 @@ pub async fn invite(pool: &PgPool, admin_id: Uuid, days: i64) -> Result<Invite> 
     Ok(Invite { token, expires_at })
 }
 
+/// One invitation in the admin's list. Its link is not here: only a digest of
+/// it is kept.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct InviteRow {
+    /// Names the invitation to extend.
+    pub id: String,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
+    pub used_at: Option<DateTime<Utc>>,
+    /// Who accepted it, while that account exists.
+    pub accepted_by: Option<String>,
+    /// "pending", "expired" or "accepted".
+    pub status: String,
+}
+
+/// The invitations, the newest first; only those of one `status` if given.
+pub async fn invites(
+    pool: &PgPool,
+    admin_id: Uuid,
+    status: Option<&str>,
+) -> Result<Vec<InviteRow>> {
+    check_admin(pool, admin_id).await?;
+    if status.is_some_and(|status| !["pending", "expired", "accepted"].contains(&status)) {
+        return Err(Error::Invalid);
+    }
+    let rows = sqlx::query_as(
+        "select * from (
+             select encode(l.token_hash, 'hex') as id, l.created_at, l.expires_at, l.used_at,
+                 u.username as accepted_by,
+                 case when l.used_at is not null then 'accepted'
+                      when l.expires_at <= now() then 'expired'
+                      else 'pending' end as status
+             from links l left join users u on u.id = l.accepted_by
+             where l.kind = 'invite'
+         ) i
+         where $1::text is null or status = $1
+         order by created_at desc, id",
+    )
+    .bind(status)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+/// Adds `days` (1 to 365) to an invitation that has not been accepted: to its
+/// expiry, or to now when it has already expired. Returns the new expiry.
+pub async fn extend_invite(
+    pool: &PgPool,
+    admin_id: Uuid,
+    id: &str,
+    days: i64,
+) -> Result<DateTime<Utc>> {
+    check_admin(pool, admin_id).await?;
+    if !(MIN_INVITE_DAYS..=MAX_INVITE_DAYS).contains(&days) {
+        return Err(Error::Invalid);
+    }
+    if id.len() != 64 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(Error::NotFound);
+    }
+    let days = i32::try_from(days).map_err(|_| Error::Invalid)?;
+    sqlx::query_scalar(
+        "update links set expires_at = greatest(expires_at, now()) + make_interval(days => $2)
+         where token_hash = decode($1, 'hex') and kind = 'invite' and used_at is null
+         returning expires_at",
+    )
+    .bind(id)
+    .bind(days)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(Error::NotFound)
+}
+
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct UserRow {
     pub id: Uuid,
