@@ -29,12 +29,22 @@
 
 <h2>{t('ai_cards')}</h2>
 <Select label={t('level')} options={levels} bind:value={form.level} />
-<Field label={t('focus')} maxlength={200} bind:value={form.focus} />
+<Field
+	label={t('focus')}
+	tip={t('focus_tip')}
+	open={tip === 'focus'}
+	ontip={() => toggle('focus')}
+	maxlength={200}
+	bind:value={form.focus}
+/>
 <Select label={t('detail')} options={details} bind:value={form.detail} />
 <Field
 	label={t('ai_note')}
 	type="textarea"
 	rows={3}
+	tip={t('ai_note_tip')}
+	open={tip === 'note'}
+	ontip={() => toggle('note')}
 	maxlength={10000}
 	hint={t('ai_note_count', { count: form.note.length })}
 	bind:value={form.note}

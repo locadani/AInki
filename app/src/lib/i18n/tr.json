@@ -91,6 +91,8 @@
 	"detail.detailed": "Ayrıntılı",
 	"ai_note": "Yapay zekâya not",
 	"ai_note_count": "10000 karakterden {count}",
+	"focus_tip": "Örnek cümlelerin hangi konu veya durum hakkında olacağı, örneğin \"seyahat\" ya da \"iş\".",
+	"ai_note_tip": "Yapay zekânın bu destenin kartlarını yazarken bilmesi gereken her şey, örneğin açıklamaları nasıl sevdiğin. Bu destede yapay zekânın hazırladığı her kartla birlikte gönderilir.",
 	"study_settings": "Çalışma",
 	"additional_settings": "Ek ayarlar",
 	"new_per_day": "Günlük yeni kart",
