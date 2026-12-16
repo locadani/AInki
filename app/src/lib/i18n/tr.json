@@ -90,7 +90,7 @@
 	"detail.normal": "Normal",
 	"detail.detailed": "Ayrıntılı",
 	"ai_note": "Yapay zekâya not",
-	"ai_note_count": "200 karakterden {count}",
+	"ai_note_count": "10000 karakterden {count}",
 	"study_settings": "Çalışma",
 	"additional_settings": "Ek ayarlar",
 	"new_per_day": "Günlük yeni kart",
