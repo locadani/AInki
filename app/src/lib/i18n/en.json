@@ -122,6 +122,7 @@
 	"search_cards": "Search cards",
 	"no_match": "No cards match your search.",
 	"no_cards": "No cards yet.",
+	"choose": "Choose",
 	"edit_card": "Edit card",
 	"delete_card": "Delete card",
 	"delete_card_title": "Delete this card?",

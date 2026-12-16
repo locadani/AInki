@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { alert, button, create, field, heading, join, newDeck, row } from './helpers';
+import { alert, button, chooseSettings, create, field, heading, join, newDeck, row } from './helpers';
 
 const TAKEN = 'You already have a deck with that name.';
 const EMPTY = 'Fill in all the fields.';
@@ -48,6 +48,7 @@ test('decks are made, nested, renamed and deleted', async ({ page }) => {
 	await field(page, 'Name').fill('turkish');
 	await field(page, 'Learning language').fill('Turkish');
 	await field(page, 'Starting language').fill('Italian');
+	await chooseSettings(page);
 	await button(page, 'Create deck').click();
 	await expect(alert(page)).toHaveText(TAKEN);
 	await expect(field(page, 'Name')).toHaveValue('turkish');
@@ -145,6 +146,7 @@ test('a new deck needs a name and two languages of the list', async ({ page }) =
 	await expect(field(page, 'Learning language')).toHaveValue('Turk');
 
 	await field(page, 'Learning language').fill('turkish');
+	await chooseSettings(page);
 	await button(page, 'Create deck').click();
 	await expect(row(page, 'Turkish')).toBeVisible();
 });
@@ -161,6 +163,8 @@ test('the languages are offered in the language of the app', async ({ page }) =>
 	await field(page, 'Nome').fill(username);
 	await field(page, 'Lingua da imparare').fill('Turco');
 	await field(page, 'Lingua di partenza').fill('italiano');
+	await field(page, 'Livello').selectOption('B1');
+	await field(page, 'Dettaglio della spiegazione').selectOption({ label: 'Normale' });
 	await button(page, 'Crea mazzo').click();
 	await expect(row(page, username)).toBeVisible();
 
@@ -169,6 +173,36 @@ test('the languages are offered in the language of the app', async ({ page }) =>
 	await expect(
 		page.getByText('Studi turco da italiano, come nel mazzo principale.')
 	).toBeVisible();
+});
+
+test('a new deck asks for its settings: level and detail must be chosen', async ({ page }) => {
+	await join(page);
+	await newDeck(page);
+	await field(page, 'Name').fill('Turkish');
+	await field(page, 'Learning language').fill('Turkish');
+	await field(page, 'Starting language').fill('Italian');
+	await expect(field(page, 'Level')).toHaveValue('');
+	await expect(field(page, 'Explanation detail')).toHaveValue('');
+	await expect(field(page, 'Focus on')).toHaveValue('');
+	await expect(field(page, 'New cards per day')).toHaveValue('20');
+	await expect(field(page, 'Reviews per day')).toHaveValue('200');
+
+	await button(page, 'Create deck').click();
+	await expect(alert(page)).toHaveText('Fill in all the fields.');
+
+	await field(page, 'Level').selectOption('C1');
+	await field(page, 'Explanation detail').selectOption({ label: 'Short' });
+	await field(page, 'Focus on').fill('verbs');
+	await field(page, 'New cards per day').fill('5');
+	await button(page, 'Create deck').click();
+	await expect(heading(page, 'Decks')).toBeVisible();
+
+	await row(page, 'Turkish').click();
+	await openMenu(page, 'Deck settings');
+	await expect(field(page, 'Level')).toHaveValue('C1');
+	await expect(field(page, 'Explanation detail')).toHaveValue('short');
+	await expect(field(page, 'Focus on')).toHaveValue('verbs');
+	await expect(field(page, 'New cards per day')).toHaveValue('5');
 });
 
 test('the settings of a deck are saved', async ({ page }) => {

@@ -41,6 +41,7 @@ async fn deck(pool: &PgPool, user_id: Uuid, name: &str, parent: Option<Uuid>) ->
         parent_id: parent,
         learning: code("tr"),
         starting: code("it"),
+        settings: None,
     };
     decks::create(pool, user_id, new).await.unwrap()
 }

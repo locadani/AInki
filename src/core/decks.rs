@@ -30,6 +30,8 @@ pub struct NewDeck {
     pub parent_id: Option<Uuid>,
     pub learning: Option<String>,
     pub starting: Option<String>,
+    /// Only for a top deck; without them it gets the defaults.
+    pub settings: Option<Settings>,
 }
 
 /// The study and AI settings of one deck: the columns of `deck_settings`.
@@ -152,6 +154,11 @@ pub async fn create(pool: &PgPool, user_id: Uuid, deck: NewDeck) -> Result<Uuid>
         }
     };
 
+    let settings = match deck.parent_id {
+        Some(_) => None,
+        None => deck.settings.map(Settings::checked).transpose()?,
+    };
+
     let mut tx = pool.begin().await?;
     lock_tree(&mut tx, user_id).await?;
     if let Some(parent_id) = deck.parent_id {
@@ -179,6 +186,26 @@ pub async fn create(pool: &PgPool, user_id: Uuid, deck: NewDeck) -> Result<Uuid>
         )
         .bind(id)
         .bind(parent_id)
+        .execute(&mut *tx)
+        .await?;
+    } else if let Some(settings) = settings {
+        sqlx::query(
+            "insert into deck_settings (deck_id, new_per_day, reviews_per_day, retention_percent,
+                 learning_steps, relearning_step, max_interval_years, level, focus, detail,
+                 ai_note)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        )
+        .bind(id)
+        .bind(settings.new_per_day)
+        .bind(settings.reviews_per_day)
+        .bind(settings.retention_percent)
+        .bind(settings.learning_steps)
+        .bind(settings.relearning_step)
+        .bind(settings.max_interval_years)
+        .bind(settings.level)
+        .bind(settings.focus)
+        .bind(settings.detail)
+        .bind(settings.ai_note)
         .execute(&mut *tx)
         .await?;
     } else {
