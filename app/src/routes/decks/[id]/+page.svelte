@@ -32,6 +32,8 @@
 	let notes = $state<Row[]>([]);
 	let query = $state('');
 	let searchFailure = $state('');
+	/** Whether the deck has no card at all: an empty search lists every one. */
+	const empty = $derived(!query && !notes.length);
 	/** Which search is the latest: an earlier one may answer after it. */
 	let searches = 0;
 	/** Every deck, for the delete warning to name those inside this one. */
@@ -198,19 +200,20 @@
 		/>
 		{#if searchFailure}<Notice kind="error" text={errorText(searchFailure)} />{/if}
 	</div>
-	<div class="notes">
+	<div class="notes" class:none={empty}>
 		{#each notes as note (note.id)}
 			<button type="button" onclick={() => goto(`/cards/${note.id}`)}>
 				<b>{note.word}</b>
 				<span>{note.translation}</span>
 			</button>
 		{/each}
+		{#if empty}<p class="centered">{t('no_cards')}</p>{/if}
 		{#if query && !notes.length}<p>{t('no_match')}</p>{/if}
 	</div>
 	<div class="study">
 		{#if studyFailure}<Notice kind="error" text={errorText(studyFailure)} />{/if}
 		{#if exportFailure}<Notice kind="error" text={errorText(exportFailure)} />{/if}
-		<Button label={t('study')} onpress={study} />
+		{#if !empty}<Button label={t('study')} onpress={study} />{/if}
 	</div>
 {/if}
 
@@ -304,6 +307,17 @@
 		margin: 0;
 		padding: 24px 16px;
 		color: var(--muted);
+	}
+
+	/* An empty deck says so in the middle of the screen. */
+	.notes.none {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.notes p.centered {
+		text-align: center;
 	}
 
 	/* Stays in reach however long the list is. */

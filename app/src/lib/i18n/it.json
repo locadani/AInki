@@ -121,6 +121,7 @@
 	"cards_saved": "2 carte salvate in {name}",
 	"search_cards": "Cerca carte",
 	"no_match": "Nessuna carta corrisponde alla ricerca.",
+	"no_cards": "Ancora nessuna carta.",
 	"edit_card": "Modifica carta",
 	"delete_card": "Elimina carta",
 	"delete_card_title": "Eliminare questa carta?",
