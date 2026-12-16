@@ -7,8 +7,8 @@ module "app" {
 
   project_id           = var.project_id
   region               = var.region
-  name                 = "anki-online"
-  github_repository    = "locadani/Anki"
+  name                 = "ainki"
+  github_repository    = "locadani/AInki"
   github_repository_id = local.github_repository_id
 
   # The image sets the rest (port, web app folder, prices file, secure cookies).

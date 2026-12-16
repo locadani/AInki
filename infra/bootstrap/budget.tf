@@ -1,6 +1,6 @@
 resource "google_billing_budget" "monthly" {
   billing_account = var.billing_account_id
-  display_name    = "anki-online monthly"
+  display_name    = "ainki monthly"
 
   budget_filter {
     projects = ["projects/${data.google_project.this.number}"]

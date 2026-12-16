@@ -3,6 +3,6 @@
 # this configuration creates. See infra/README.md, first-time setup.
 terraform {
   backend "gcs" {
-    prefix = "anki-online/bootstrap"
+    prefix = "ainki/bootstrap"
   }
 }

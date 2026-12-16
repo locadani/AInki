@@ -5,35 +5,35 @@ mock_provider "google" {}
 override_resource {
   target = google_service_account.runtime
   values = {
-    name   = "projects/test-project/serviceAccounts/anki-online-runtime@test-project.iam.gserviceaccount.com"
-    email  = "anki-online-runtime@test-project.iam.gserviceaccount.com"
-    member = "serviceAccount:anki-online-runtime@test-project.iam.gserviceaccount.com"
+    name   = "projects/test-project/serviceAccounts/ainki-runtime@test-project.iam.gserviceaccount.com"
+    email  = "ainki-runtime@test-project.iam.gserviceaccount.com"
+    member = "serviceAccount:ainki-runtime@test-project.iam.gserviceaccount.com"
   }
 }
 
 override_resource {
   target = google_service_account.deploy
   values = {
-    name   = "projects/test-project/serviceAccounts/anki-online-deploy@test-project.iam.gserviceaccount.com"
-    email  = "anki-online-deploy@test-project.iam.gserviceaccount.com"
-    member = "serviceAccount:anki-online-deploy@test-project.iam.gserviceaccount.com"
+    name   = "projects/test-project/serviceAccounts/ainki-deploy@test-project.iam.gserviceaccount.com"
+    email  = "ainki-deploy@test-project.iam.gserviceaccount.com"
+    member = "serviceAccount:ainki-deploy@test-project.iam.gserviceaccount.com"
   }
 }
 
 override_resource {
   target = google_service_account.backup
   values = {
-    name   = "projects/test-project/serviceAccounts/anki-online-backup@test-project.iam.gserviceaccount.com"
-    email  = "anki-online-backup@test-project.iam.gserviceaccount.com"
-    member = "serviceAccount:anki-online-backup@test-project.iam.gserviceaccount.com"
+    name   = "projects/test-project/serviceAccounts/ainki-backup@test-project.iam.gserviceaccount.com"
+    email  = "ainki-backup@test-project.iam.gserviceaccount.com"
+    member = "serviceAccount:ainki-backup@test-project.iam.gserviceaccount.com"
   }
 }
 
 variables {
   project_id           = "test-project"
   region               = "europe-west3"
-  name                 = "anki-online"
-  github_repository    = "locadani/Anki"
+  name                 = "ainki"
+  github_repository    = "locadani/AInki"
   github_repository_id = "1425597390"
 }
 
@@ -58,7 +58,7 @@ run "registry_deletes_old_images_but_keeps_three" {
 
 run "secret_is_regional_protected_and_has_no_value" {
   assert {
-    condition     = google_secret_manager_secret.database_url.secret_id == "anki-online-database-url"
+    condition     = google_secret_manager_secret.database_url.secret_id == "ainki-database-url"
     error_message = "The secret is named after the app."
   }
   assert {
@@ -101,7 +101,7 @@ run "name_ending_in_hyphen_is_rejected" {
   command = plan
 
   variables {
-    name = "anki-online-"
+    name = "ainki-"
   }
 
   expect_failures = [var.name]
@@ -119,7 +119,7 @@ run "name_of_4_characters_is_rejected" {
 
 run "runtime_account_can_only_read_its_secret" {
   assert {
-    condition     = google_service_account.runtime.account_id == "anki-online-run"
+    condition     = google_service_account.runtime.account_id == "ainki-run"
     error_message = "The runtime account is named <name>-run."
   }
   assert {
@@ -134,7 +134,7 @@ run "runtime_account_can_only_read_its_secret" {
 
 run "deploy_account_can_push_images_and_act_as_runtime" {
   assert {
-    condition     = google_service_account.deploy.account_id == "anki-online-deploy"
+    condition     = google_service_account.deploy.account_id == "ainki-deploy"
     error_message = "The deploy account is named <name>-deploy."
   }
   assert {
@@ -221,7 +221,7 @@ run "only_the_deploy_workflow_on_main_can_deploy" {
     error_message = "GitHub may impersonate the deploy account only."
   }
   assert {
-    condition     = endswith(google_service_account_iam_member.github_deploys.member, "/attribute.job_workflow_ref/locadani/Anki/.github/workflows/deploy.yml@refs/heads/main")
+    condition     = endswith(google_service_account_iam_member.github_deploys.member, "/attribute.job_workflow_ref/locadani/AInki/.github/workflows/deploy.yml@refs/heads/main")
     error_message = "Only deploy.yml running on main may impersonate the deploy account."
   }
   assert {
@@ -232,11 +232,11 @@ run "only_the_deploy_workflow_on_main_can_deploy" {
 
 run "outputs_for_github_settings" {
   assert {
-    condition     = output.repository_url == "europe-west3-docker.pkg.dev/test-project/anki-online"
+    condition     = output.repository_url == "europe-west3-docker.pkg.dev/test-project/ainki"
     error_message = "The image repository URL is <region>-docker.pkg.dev/<project>/<name>."
   }
   assert {
-    condition     = output.database_url_secret_id == "anki-online-database-url"
+    condition     = output.database_url_secret_id == "ainki-database-url"
     error_message = "The secret ID is exposed for the setup instructions."
   }
 }
@@ -274,7 +274,7 @@ run "settings_and_database_url_together" {
 run "backup_bucket_is_private_and_expires_old_dumps" {
   command = plan
   assert {
-    condition     = google_storage_bucket.backups.name == "test-project-anki-online-backups" && google_storage_bucket.backups.public_access_prevention == "enforced"
+    condition     = google_storage_bucket.backups.name == "test-project-ainki-backups" && google_storage_bucket.backups.public_access_prevention == "enforced"
     error_message = "Private backups bucket named after project and app."
   }
   assert {
@@ -309,11 +309,11 @@ run "nightly_backup_when_attached" {
     error_message = "The job runs as the backup account."
   }
   assert {
-    condition     = google_cloud_run_v2_job.backup[0].template[0].template[0].containers[0].args[0] == "f=/backups/anki-online-$(date -u +%Y%m%dT%H%M%SZ).dump; pg_dump \"$DATABASE_URL\" --format=custom --file=\"$f.partial\" && mv \"$f.partial\" \"$f\""
+    condition     = google_cloud_run_v2_job.backup[0].template[0].template[0].containers[0].args[0] == "f=/backups/ainki-$(date -u +%Y%m%dT%H%M%SZ).dump; pg_dump \"$DATABASE_URL\" --format=custom --file=\"$f.partial\" && mv \"$f.partial\" \"$f\""
     error_message = "The shell expansions must reach the container untouched."
   }
   assert {
-    condition     = tolist(google_cloud_scheduler_job.backup[0].http_target)[0].uri == "https://run.googleapis.com/v2/projects/test-project/locations/europe-west3/jobs/anki-online-backup:run"
+    condition     = tolist(google_cloud_scheduler_job.backup[0].http_target)[0].uri == "https://run.googleapis.com/v2/projects/test-project/locations/europe-west3/jobs/ainki-backup:run"
     error_message = "The scheduler calls the job's :run endpoint."
   }
   assert {

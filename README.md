@@ -1,4 +1,4 @@
-# Anki Web (working title)
+# AInki
 
 A self-hosted, multi-user spaced repetition app written in Rust. You can add cards from anywhere with an internet connection, not only from a desktop.
 

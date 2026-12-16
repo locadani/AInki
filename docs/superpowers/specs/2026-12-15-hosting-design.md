@@ -47,14 +47,14 @@ infra/
   README.md          manual vs Terraform, first-time setup, routine
   bootstrap/         state bucket, €1 budget alert
   modules/cloud-run-app/   service, registry, secrets, accounts, backup job, GitHub login
-  prod/              Anki's production, its own Google project
+  prod/              AInki's production, its own Google project
   scripts/           redact-plan.sh and its test
 .github/workflows/   infra.yml (plan on PRs), deploy.yml (build, scan, deploy on main)
 ```
 
 The module is copied from `smoke-tracker` (the newer `whichride` copy is the reference if they differ), minus anything specific to those apps (the photos bucket).
 
-## What Anki changes in the pattern
+## What AInki changes in the pattern
 
 - **Image.** A static musl binary on distroless, as before, **plus the built web app** (`app/build`, `APP_DIR`) and `config/prices.toml`. A build stage runs `npm ci && npm run build`. Nothing is read from a volume. **The prompt lives only in the database** (owner's rule: changing a prompt never needs a deploy). The compiled-in fallback (`include_str!` in `src/core/prompts.rs`) is removed; a new migration `0006` inserts the current standard text into `prompts`, so a fresh database works at once, and from then on the admin screen's upload is the only way to change it (latest upload wins, as now). `prompts/standard.txt` stays in git as the owner's working copy, and is not shipped or read by the app. Prices are different: `config/prices.toml` is read at startup and a change needs a new image.
 - **Port and cookies.** `BIND=0.0.0.0:8080`, `COOKIE_SECURE=true` (default).

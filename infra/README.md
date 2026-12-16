@@ -1,6 +1,6 @@
 # Infrastructure
 
-Anki's Google Cloud setup, as Terraform: its own Google Cloud project and its own Neon project.
+AInki's Google Cloud setup, as Terraform: its own Google Cloud project and its own Neon project.
 Adapted from the infrastructure of the owner's `whichride` and `smoke-tracker` repositories. Design:
 [hosting design](../docs/superpowers/specs/2026-12-15-hosting-design.md).
 
@@ -8,10 +8,10 @@ Adapted from the infrastructure of the owner's `whichride` and `smoke-tracker` r
 
 | Piece | How | Why |
 |---|---|---|
-| Google project (new, e.g. `anki-online-prod`), billing account | Manual | Terraform needs a project with billing before it can run |
+| Google project (new, e.g. `ainki-prod`), billing account | Manual | Terraform needs a project with billing before it can run |
 | €1 budget alert | Terraform (`bootstrap/`) | Applied by hand with the bootstrap, not by CI: billing permissions stay out of the pipeline |
 | State bucket | Terraform (`bootstrap/`), first run with a local state | Terraform needs somewhere to keep its state, so this small configuration creates the bucket, then moves its own state into it |
-| Neon project (`anki-online`, `aws-eu-central-1`, Postgres 18) | Manual | No official Terraform provider; the community one can replace resources on upgrade, which for a database means losing data |
+| Neon project (`ainki`, `aws-eu-central-1`, Postgres 18) | Manual | No official Terraform provider; the community one can replace resources on upgrade, which for a database means losing data |
 | Database connection string and OpenAI key (the secrets' values) | Manual, once | A value managed by Terraform is stored in its state in plain text |
 | GitHub secrets and variable | Manual, once | Setting them from Terraform would need a GitHub admin token |
 | Project APIs, image registry, secrets (without values), service accounts and grants, GitHub login, Cloud Run service | Terraform | Reviewed in PRs, repeatable |
@@ -23,7 +23,7 @@ Adapted from the infrastructure of the owner's `whichride` and `smoke-tracker` r
 
 - `bootstrap/` — the state bucket and the €1 budget alert. Run once; its own state then lives in the bucket it created.
 - `modules/cloud-run-app/` — one app on Cloud Run; reusable. Tests: `terraform test` (mocked provider).
-- `prod/` — Anki's production: APIs, the module, the read-only `terraform-plan` account.
+- `prod/` — AInki's production: APIs, the module, the read-only `terraform-plan` account.
 - `scripts/redact-plan.sh` — replaces the project ID, project number and state bucket name before a plan is posted on a PR.
 
 The `terraform.tfvars` and `backend.hcl` files are gitignored, so they live only in Cloud Shell's
@@ -40,7 +40,7 @@ followed by an apply fails until the pool is undeleted.
 3. Merge, then in Cloud Shell:
 
    ```bash
-   cd ~/Anki && git pull
+   cd ~/AInki && git pull
    cd infra/prod
    terraform plan -out=prod.tfplan    # should match the PR comment
    terraform apply prod.tfplan        # applies exactly what you reviewed
@@ -53,7 +53,7 @@ has no billing-budget permissions; it can read the bootstrap state, which holds 
 budget settings). After merging, in Cloud Shell:
 
 ```bash
-cd ~/Anki && git pull && cd infra/bootstrap && terraform init -backend-config=backend.hcl
+cd ~/AInki && git pull && cd infra/bootstrap && terraform init -backend-config=backend.hcl
 terraform plan -out=bootstrap.tfplan
 terraform apply bootstrap.tfplan
 ```
@@ -88,7 +88,7 @@ Done once, in the Google Cloud console and Cloud Shell.
 3. **Clone the repository:**
 
    ```bash
-   git clone https://github.com/locadani/Anki.git ~/Anki
+   git clone https://github.com/locadani/AInki.git ~/AInki
    ```
 
 4. **State bucket (bootstrap).** Until the check in (iii) passes, the local state file is the only
@@ -99,7 +99,7 @@ Done once, in the Google Cloud console and Cloud Shell.
    `budget.tf`), and you need Billing Account Administrator (or Costs Manager) on it; the account owner has it:
 
    ```bash
-   cd ~/Anki/infra/bootstrap
+   cd ~/AInki/infra/bootstrap
    cp terraform.tfvars.example terraform.tfvars
    cp backend.hcl.example backend.hcl
    ```
@@ -120,7 +120,7 @@ Done once, in the Google Cloud console and Cloud Shell.
    ```
 
    (iii) Check: `terraform plan` says "No changes", and
-   `gcloud storage ls gs://YOUR_BUCKET/anki-online/bootstrap/` lists `default.tfstate`.
+   `gcloud storage ls gs://YOUR_BUCKET/ainki/bootstrap/` lists `default.tfstate`.
 
    (iv) Only then, as a separate command: `rm -f terraform.tfstate terraform.tfstate.backup`.
 
@@ -135,7 +135,7 @@ Done once, in the Google Cloud console and Cloud Shell.
 5. **Configure and apply production:**
 
    ```bash
-   cd ~/Anki/infra/prod
+   cd ~/AInki/infra/prod
    cp terraform.tfvars.example terraform.tfvars   # fill in project ID and the bucket name from step 4
    cp backend.hcl.example backend.hcl             # fill in the bucket name from step 4
    terraform init -backend-config=backend.hcl
@@ -147,13 +147,13 @@ Done once, in the Google Cloud console and Cloud Shell.
    account visible), run `terraform apply` again.
 
 6. **Secret values.** Neither value is saved anywhere else.
-   - Database: create the Neon project `anki-online` (region `aws-eu-central-1`, Postgres 18). Secret Manager →
-     `anki-online-database-url` → New version → paste its *direct* (not pooled) connection string, because the
+   - Database: create the Neon project `ainki` (region `aws-eu-central-1`, Postgres 18). Secret Manager →
+     `ainki-database-url` → New version → paste its *direct* (not pooled) connection string, because the
      migrations run at startup. It contains `sslmode=require`, so the connection is encrypted.
    - OpenAI key, in Cloud Shell (the key is typed by you, never sent to anyone else):
 
      ```bash
-     read -rs OPENAI_API_KEY && printf %s "$OPENAI_API_KEY" | gcloud secrets versions add anki-online-openai-api-key --data-file=- ; unset OPENAI_API_KEY
+     read -rs OPENAI_API_KEY && printf %s "$OPENAI_API_KEY" | gcloud secrets versions add ainki-openai-api-key --data-file=- ; unset OPENAI_API_KEY
      ```
 7. **GitHub** (Settings → Secrets and variables → Actions), from `terraform output` unless noted:
    - Secrets: `GCP_PROJECT_ID` (the value in `terraform.tfvars`), `GCP_PROJECT_NUMBER` (`project_number`), `GCP_WIF_PROVIDER`
@@ -168,7 +168,7 @@ Done once, in the Google Cloud console and Cloud Shell.
    These are identifiers, not credentials; they are secrets so GitHub masks them in public logs.
 8. **Connect the secrets.** Once both secrets have a version, a PR sets `attach_database_url = true` and
    `attached_secrets = ["OPENAI_API_KEY"]` in `prod/main.tf`; merge, then in Cloud Shell
-   `cd ~/Anki && git pull && cd infra/prod`, then `terraform plan -out=attach.tfplan` and
+   `cd ~/AInki && git pull && cd infra/prod`, then `terraform plan -out=attach.tfplan` and
    `terraform apply attach.tfplan`. The plan shows `DATABASE_URL` and `OPENAI_API_KEY` being added to the
    service, and the backup job and its schedule being created.
 9. **First deploy.** In GitHub, open Actions → Deploy and the most recent run (merging the PR
@@ -188,8 +188,8 @@ Done once, in the Google Cloud console and Cloud Shell.
 
     ```bash
     gcloud auth configure-docker europe-west3-docker.pkg.dev --quiet
-    IMAGE="$(gcloud run services describe anki-online --region europe-west3 --format='value(spec.template.spec.containers[0].image)')"
-    docker run --rm -it -e DATABASE_URL="$(gcloud secrets versions access latest --secret=anki-online-database-url)" "$IMAGE" create-admin YOUR_USERNAME
+    IMAGE="$(gcloud run services describe ainki --region europe-west3 --format='value(spec.template.spec.containers[0].image)')"
+    docker run --rm -it -e DATABASE_URL="$(gcloud secrets versions access latest --secret=ainki-database-url)" "$IMAGE" create-admin YOUR_USERNAME
     ```
 
     The first real AI card is made from the app once the OpenAI key is attached (step 8).
@@ -199,9 +199,9 @@ first apply, while permissions spread. Re-run the job.
 
 ## Backups
 
-A Cloud Run job, `anki-online-backup`, runs every day at 03:00 (Europe/Berlin), started by Cloud
-Scheduler. It runs `pg_dump` against the Neon database and writes `anki-online-<UTC time>.dump`
-to the bucket shown by `terraform output backups_bucket` (`<project>-anki-online-backups`,
+A Cloud Run job, `ainki-backup`, runs every day at 03:00 (Europe/Berlin), started by Cloud
+Scheduler. It runs `pg_dump` against the Neon database and writes `ainki-<UTC time>.dump`
+to the bucket shown by `terraform output backups_bucket` (`<project>-ainki-backups`,
 `europe-west3`). A dump is written as `.dump.partial` and renamed when it succeeds, so a
 leftover `.partial` file is a failed run; ignore it. Dumps are deleted after 30 days. The job
 exists only once `attach_database_url` is `true`. The bucket is in the EU, so it is outside the
@@ -210,7 +210,7 @@ free storage tier; a few dumps cost fractions of a cent.
 Run one now:
 
 ```bash
-gcloud run jobs execute anki-online-backup --region europe-west3
+gcloud run jobs execute ainki-backup --region europe-west3
 ```
 
 Restore, from Cloud Shell, with Docker so the client matches the dump's version.
@@ -219,7 +219,7 @@ Restore, from Cloud Shell, with Docker so the client matches the dump's version.
 ```bash
 gcloud storage ls gs://YOUR_BACKUPS_BUCKET/
 gcloud storage cp gs://YOUR_BACKUPS_BUCKET/FILE.dump .
-DATABASE_URL="$(gcloud secrets versions access latest --secret=anki-online-database-url)" \
+DATABASE_URL="$(gcloud secrets versions access latest --secret=ainki-database-url)" \
 docker run --rm -e DATABASE_URL -v "$PWD":/restore postgres:18-alpine \
   sh -c 'pg_restore --clean --if-exists --no-owner --single-transaction -d "$DATABASE_URL" /restore/FILE.dump'
 ```
@@ -232,5 +232,5 @@ and those triggers can also run that file as if it came from `main`.
 
 ## Changing the database password
 
-Add a new version of `anki-online-database-url`, **destroy** the old one (disabled versions still
+Add a new version of `ainki-database-url`, **destroy** the old one (disabled versions still
 count towards the 6 free ones), then redeploy: instances read the secret when they start.
