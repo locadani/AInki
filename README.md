@@ -2,7 +2,7 @@
 
 A self-hosted, multi-user spaced repetition app written in Rust. You can add cards from anywhere with an internet connection, not only from a desktop.
 
-> **Status:** the first release is built and not yet deployed. Hosting, scheduled backups, the real AI models and their prices are still open (see [Still open](#still-open)).
+> **Status:** the first release is deployed on Google Cloud Run: <https://ainki-289950708951.europe-west3.run.app/>. The real AI models and their prices are still open (see [Still open](#still-open)).
 
 ## Why I'm building this
 
@@ -120,7 +120,7 @@ cargo run --bin try_prompt -- prompts/standard.txt words.txt --learning de --sta
 
 ## Backups
 
-`ops/backup.sh` writes a dated `pg_dump -Fc` file and copies it to `BACKUP_REMOTE`; `ops/restore.md` says how to restore it. **Nothing runs it on a schedule yet and the real destination is not chosen:** both wait for hosting.
+`ops/backup.sh` writes a dated `pg_dump -Fc` file and copies it to `BACKUP_REMOTE`; `ops/restore.md` says how to restore it. The production backup runs nightly, set up in Terraform (see [`infra/README.md`](infra/README.md)).
 
 ## Running it in production
 
@@ -128,7 +128,5 @@ Put it behind a reverse proxy that serves HTTPS (the browser allows the micropho
 
 ## Still open
 
-- **Hosting.** It will be on GCP. Nothing is chosen or set up: services, the machine, the database, HTTPS. The AI limit assumes one server instance.
-- **Scheduled backups.** The script exists and is tested against a local folder; the destination (an rclone remote), the schedule and the retention are not chosen. `rclone` itself has not been run against it.
 - **Real AI models and prices.** `config/prices.toml` has only the fake models. The owner must choose a text and a speech model and enter each one's price, using the highest input rate where a model has more than one. For a speech model, `max_per_call` must cover the longest audio that fits in the 2 MB upload, which at a low bitrate is many minutes, not only the 60 seconds the app records.
 - **The microphone on a real phone over HTTPS** has not been checked. Test it with real recordings, early.
