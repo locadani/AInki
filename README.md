@@ -112,7 +112,7 @@ cargo run --bin try_prompt -- prompts/standard.txt words.txt --learning de --sta
 
 ## Tests
 
-- `cargo test` needs the database running (`docker compose up -d`). It runs the API tests against a real PostgreSQL.
+- Each test creates its own temporary database on it and drops it afterward.
 - `cargo clippy -- -D warnings` and `cargo fmt --check` for the Rust style.
 - `npm --prefix app test` runs the web app's unit tests; `npm --prefix app run check` runs svelte-check.
 - `npm --prefix app run e2e` runs the browser tests, after `cd app && npx playwright install chromium` once. They build the app and run the server on port 3501, on a database of their own (`anki_e2e`), made anew each time.
