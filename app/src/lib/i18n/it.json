@@ -191,7 +191,7 @@
 	"left_month": "Rimasto questo mese",
 	"error.bad_amount": "Scrivi un importo come 5.00.",
 	"error.bad_days": "Scrivi un numero di giorni da 1 a 365.",
-	"error.bad_invite_name": "Inserisci un nome di al massimo 40 caratteri.",
+	"error.bad_invite_name": "Inserisci un nome di al massimo 40 caratteri, senza emoji.",
 	"admin": "Amministrazione",
 	"users": "Utenti",
 	"invite_user": "Invita un utente",

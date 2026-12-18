@@ -191,7 +191,7 @@
 	"left_month": "Diesen Monat übrig",
 	"error.bad_amount": "Gib einen Betrag wie 5.00 ein.",
 	"error.bad_days": "Gib eine Anzahl Tage von 1 bis 365 ein.",
-	"error.bad_invite_name": "Gib einen Namen mit höchstens 40 Zeichen ein.",
+	"error.bad_invite_name": "Gib einen Namen mit höchstens 40 Zeichen ohne Emojis ein.",
 	"admin": "Verwaltung",
 	"users": "Nutzer",
 	"invite_user": "Nutzer einladen",

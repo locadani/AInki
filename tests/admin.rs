@@ -83,6 +83,18 @@ async fn an_invitation_needs_a_name(pool: PgPool) {
     }
     let body = json!({"name": "ş".repeat(40), "days": 1});
     assert_eq!(boss.post("/api/admin/invites", body).await.0, 200);
+
+    // No emojis, whichever kind. Accents and punctuation are fine.
+    for name in ["Anna 😀", "Anna ❤️", "Anna ✨", "🇮🇹", "1️⃣"] {
+        let body = json!({"name": name, "days": 1});
+        assert_eq!(
+            boss.post("/api/admin/invites", body).await.0,
+            400,
+            "{name:?}"
+        );
+    }
+    let body = json!({"name": "Zoe\u{308} O’Neil-D'Àngelo Jr. (2)", "days": 1});
+    assert_eq!(boss.post("/api/admin/invites", body).await.0, 200);
 }
 
 #[sqlx::test]

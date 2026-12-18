@@ -191,7 +191,7 @@
 	"left_month": "Bu ay kalan",
 	"error.bad_amount": "5.00 gibi bir tutar yaz.",
 	"error.bad_days": "1 ile 365 arasında bir gün sayısı yaz.",
-	"error.bad_invite_name": "En fazla 40 karakterlik bir ad gir.",
+	"error.bad_invite_name": "En fazla 40 karakterlik, emoji içermeyen bir ad gir.",
 	"admin": "Yönetim",
 	"users": "Kullanıcılar",
 	"invite_user": "Kullanıcı davet et",

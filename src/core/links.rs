@@ -59,10 +59,21 @@ pub async fn create(
     insert(pool, kind, user_id, None, days).await
 }
 
-/// An invitation for the person called `name` (1 to 40 characters).
+/// Letters, digits, spaces and punctuation: no emojis or other symbols. The
+/// invitation screen checks the same.
+fn fits_a_name(c: char) -> bool {
+    c.is_alphanumeric()
+        || c.is_whitespace()
+        || c.is_ascii_punctuation()
+        || c == '’'
+        // Accents typed as marks of their own.
+        || ('\u{300}'..='\u{36f}').contains(&c)
+}
+
+/// An invitation for the person called `name` (1 to 40 characters, no emojis).
 pub async fn create_invite(pool: &PgPool, name: &str, expires_in_days: i64) -> Result<String> {
     let name = name.trim();
-    if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
+    if name.is_empty() || name.chars().count() > MAX_NAME_CHARS || !name.chars().all(fits_a_name) {
         return Err(Error::Invalid);
     }
     let days = i32::try_from(expires_in_days).map_err(|_| Error::Invalid)?;

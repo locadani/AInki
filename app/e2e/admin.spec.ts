@@ -67,7 +67,11 @@ test('an invitation has a link and a QR code, and the person who follows it is l
 	await field(page, 'Link expires after (days)').fill('3');
 	await field(page, 'Name').fill('   ');
 	await button(page, 'Create invitation').click();
-	await expect(alert(page)).toHaveText('Enter a name of up to 40 characters.');
+	const refused = 'Enter a name of up to 40 characters, without emojis.';
+	await expect(alert(page)).toHaveText(refused);
+	await field(page, 'Name').fill('Anna 😀');
+	await button(page, 'Create invitation').click();
+	await expect(alert(page)).toHaveText(refused);
 	await field(page, 'Name').fill('Anna');
 	await button(page, 'Create invitation').click();
 	const url = await page.locator('.url').innerText();

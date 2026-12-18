@@ -191,7 +191,7 @@
 	"left_month": "Left this month",
 	"error.bad_amount": "Enter an amount like 5.00.",
 	"error.bad_days": "Enter a number of days from 1 to 365.",
-	"error.bad_invite_name": "Enter a name of up to 40 characters.",
+	"error.bad_invite_name": "Enter a name of up to 40 characters, without emojis.",
 	"admin": "Admin",
 	"users": "Users",
 	"invite_user": "Invite a user",

@@ -10,7 +10,7 @@ touches. The person opening the link can also be greeted by name.
 ## Behaviour
 
 - **Creating:** a "Name" field above "Link expires after". Required: 1 to 40
-  characters after trimming spaces.
+  characters after trimming spaces, without emojis.
 - **List and "Extend" popup:** the name is the main line; status and date are
   below it.
 - **Opening the link:** the title "Accept your invitation" becomes

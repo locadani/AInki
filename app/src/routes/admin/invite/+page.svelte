@@ -26,6 +26,8 @@
 	}
 
 	const statuses = ['all', 'pending', 'expired', 'accepted'];
+	/** No emojis or other symbols. The server checks the same. */
+	const nameCharacters = /^[\p{Alphabetic}\p{N}\s\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e’\u0300-\u036f]+$/u;
 
 	let name = $state('');
 	let days = $state('7');
@@ -34,7 +36,7 @@
 
 	const create = once(async () => {
 		failure = '';
-		if (!name.trim()) {
+		if (!nameCharacters.test(name.trim())) {
 			failure = 'bad_invite_name';
 			return;
 		}
