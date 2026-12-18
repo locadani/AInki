@@ -73,7 +73,7 @@
 	onMount(load);
 
 	/** What the "Extend" popup holds, while it is open. */
-	let extending = $state<{ id: string; days: string; failure: string } | null>(null);
+	let extending = $state<{ invite: Listed; days: string; failure: string } | null>(null);
 
 	const extend = once(async () => {
 		const form = extending;
@@ -85,7 +85,7 @@
 			return;
 		}
 		try {
-			await api('POST', `/api/admin/invites/${form.id}/extend`, { days: count });
+			await api('POST', `/api/admin/invites/${form.invite.id}/extend`, { days: count });
 			// Not after "Cancel", which may have opened the popup anew.
 			if (extending === form) extending = null;
 			await load();
@@ -156,7 +156,7 @@
 							<Button
 								label={t('extend')}
 								kind="secondary"
-								onpress={() => (extending = { id: one.id, days: '7', failure: '' })}
+								onpress={() => (extending = { invite: one, days: '7', failure: '' })}
 							/>
 						</div>
 					{/if}
@@ -171,6 +171,8 @@
 {#if extending}
 	<Dialog
 		title={t('extend_title')}
+		headline={t(`invite_status.${extending.invite.status}`)}
+		sub={detail(extending.invite)}
 		text={t('extend_text')}
 		error={extending.failure ? errorText(extending.failure) : undefined}
 		cancelLabel={t('cancel')}

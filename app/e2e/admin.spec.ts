@@ -129,6 +129,8 @@ test('the invitations are listed, filtered and extended', async ({ page, browser
 	const mine = items.filter({ hasText: `Expired on ${day}` });
 	await expect(mine).toHaveCount(1);
 	await mine.getByRole('button', { name: 'Extend' }).click();
+	// The popup says which invitation it extends.
+	await expect(page.getByRole('dialog').getByText(`Expired on ${day}`)).toBeVisible();
 	await field(page, 'Extend by (days)').fill('0');
 	await button(page, 'Extend').last().click();
 	await expect(alert(page)).toHaveText('Enter a number of days from 1 to 365.');
