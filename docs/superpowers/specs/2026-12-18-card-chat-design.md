@@ -18,25 +18,27 @@ with the saved card.
 
 ## What the learner sees
 
-- The Regenerate button, on the add screen and the edit screen, opens a chat in
-  place of the popup. The button keeps its label.
-- The latest card stays pinned on top, looking as it does on the check screen.
-  The messages scroll below it, newest at the bottom, as in WhatsApp.
+- A card's screen is the chat: checking new cards and editing a saved one. There
+  is no Regenerate or Edit button and no separate chat to open.
+- The latest card stays pinned on top, with a pencil at its top right. The
+  messages scroll below it, newest at the bottom, as in WhatsApp.
 - It reads as a chat: each message on the right is answered on the left by a
   miniature of the card it produced. The first miniature is the starting card.
+- The pencil opens the card's fields, with "Done". A change made this way shows
+  in the chat as "You edited the card" and its miniature, and the next message is
+  asked about the changed card. "Write it yourself" opens empty fields first;
+  what is written there is the starting card.
+- Under the messages: the message box with "Send", then "Save 2 cards", or
+  "Delete card" and "Save" on a saved card. Saving saves the pinned card.
 - Tapping an earlier miniature shows that card below the latest one, half of the
   screen each, with "Close" under them.
 - Tapping the latest miniature opens nothing: a toast says "Current card". It closes
   after one second, or at once when something else is tapped.
 - The earlier card has a "Rewind" button. A popup says it replaces the current
   card and takes the chat back to that point, deleting the later messages.
-- "Use this card" puts the latest card on the card and closes the chat. As
-  today, the edit screen saves it at once and the add screen waits for "Save
-  cards".
-- Leaving the chat with Back changes nothing and keeps the chat. Leaving the
-  screen drops it, as does saving new cards on the add screen. A reload keeps it.
-- If the card was edited by hand in between, the edited card becomes the latest
-  one when the chat is next opened, and the one before it stays viewable.
+- The check screen no longer says what was typed or how the word was understood.
+- The chat lasts as long as the screen: Back, or saving, drops it. A reload, or
+  a session that ended, keeps it.
 - Sending needs some text: one types "another example" for a new sentence.
 - If a call fails, the message stays in the box. The limit and word popups are
   as today.

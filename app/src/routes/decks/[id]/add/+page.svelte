@@ -5,12 +5,10 @@
 	import { page } from '$app/state';
 	import { ApiError, api } from '#lib/api.ts';
 	import type { Fields, Proposal } from '#lib/cards.ts';
-	import { openChat, sameFields, type Chat } from '#lib/chat.ts';
+	import { latestCard, startByHand, startChat, type Chat } from '#lib/chat.ts';
 	import AiPopup, { hasPopup } from '#lib/components/AiPopup.svelte';
 	import Button from '#lib/components/Button.svelte';
-	import CardBox from '#lib/components/CardBox.svelte';
 	import CardChat from '#lib/components/CardChat.svelte';
-	import CardFields from '#lib/components/CardFields.svelte';
 	import Failed from '#lib/components/Failed.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -25,26 +23,12 @@
 	import { record, type Recording } from '#lib/recorder.ts';
 	import { hasSession, session } from '#lib/session.svelte.ts';
 
-	/** What the AI made the cards from. */
-	interface Source {
-		word: string;
-		sentence: string;
-		understood: string;
-		fromSentence: boolean;
-		/** Whether a new version took its place, with perhaps another example. */
-		replaced: boolean;
-	}
-
 	/** The cards on the check screen. Without them, this is the input screen. */
 	interface Cards {
 		/** Chosen here, so that the same save sent twice makes one note. */
 		id: string;
-		fields: Fields;
-		editing: boolean;
-		/** `null` for cards written by hand. */
-		source: Source | null;
-		/** The chat that changed them, if there was one. */
-		chat?: Chat | null;
+		/** What the cards say, and the chat that changes it. */
+		chat: Chat;
 		failure: string;
 		/** Whether a save got no answer, so the server may have the note. */
 		unsure: boolean;
@@ -54,7 +38,7 @@
 	interface Kept {
 		word: string;
 		sentence: string;
-		cards: Pick<Cards, 'id' | 'fields' | 'editing' | 'source' | 'chat'> | null;
+		cards: Pick<Cards, 'id' | 'chat'> | null;
 	}
 
 	const id = page.params.id as string;
@@ -63,7 +47,7 @@
 	const key = `${session.me!.id}:add:${id}`;
 	const kept = draft.load<Kept>(key);
 
-	let deck = $state<Deck & { learning: string }>();
+	let deck = $state<Deck>();
 	let failed = $state(false);
 	let word = $state(kept?.word ?? '');
 	let sentence = $state(kept?.sentence ?? '');
@@ -83,7 +67,6 @@
 	let left = false;
 	/** Nothing is typed or tapped while one of these runs. */
 	const busy = $derived(making || hearing);
-	let chatting = $state(false);
 	/** Whether the last thing done here was saving cards. */
 	let saved = $state(false);
 	/** While a save is on its way: what is typed then would not be sent. */
@@ -93,13 +76,7 @@
 		draft.save(key, {
 			word,
 			sentence,
-			cards: cards && {
-				id: cards.id,
-				fields: cards.fields,
-				editing: cards.editing,
-				source: cards.source,
-				chat: cards.chat
-			}
+			cards: cards && { id: cards.id, chat: cards.chat }
 		} satisfies Kept);
 	});
 	// Left on purpose: with no session, the screen was taken away instead.
@@ -112,28 +89,20 @@
 
 	onMount(async () => {
 		try {
-			deck = await api<Deck & { learning: string }>('GET', url);
+			deck = await api<Deck>('GET', url);
 		} catch {
 			failed = true;
 		}
 	});
 
-	function check(fields: Fields, source: Source | null) {
-		cards = {
-			id: crypto.randomUUID(),
-			fields,
-			// Written by hand, there is nothing to read yet.
-			editing: !source,
-			source,
-			failure: '',
-			unsure: false
-		};
+	function check(chat: Chat) {
+		cards = { id: crypto.randomUUID(), chat, failure: '', unsure: false };
 	}
 
 	function writeByHand() {
 		saved = false;
 		failure = '';
-		check({ word: '', translation: '', explanation: '' }, null);
+		check(startByHand());
 	}
 
 	const make = once(async () => {
@@ -142,17 +111,8 @@
 		failure = '';
 		making = true;
 		try {
-			const proposal = await api<Proposal>('POST', `${url}/ai/card`, given);
-			const { translation, explanation, understood_word, from_sentence } = proposal;
-			check(
-				{ word: proposal.word, translation, explanation },
-				{
-					...given,
-					understood: understood_word,
-					fromSentence: from_sentence,
-					replaced: false
-				}
-			);
+			const { word, translation, explanation } = await api<Proposal>('POST', `${url}/ai/card`, given);
+			check(startChat({ word, translation, explanation }));
 		} catch (caught) {
 			if (hasPopup(caught)) problem = caught;
 			else failure = caught instanceof ApiError ? caught.code : 'failed';
@@ -198,27 +158,12 @@
 		}
 	});
 
-	/** The line saying what the AI took from what was typed. */
-	function understood(source: Source): string {
-		// The learning language decides which letters are capitals of which.
-		const plain = (text: string) => text.normalize().toLocaleLowerCase(deck?.learning);
-		const fixed = source.understood !== '' && plain(source.understood) !== plain(source.word);
-		const key = fixed
-			? source.fromSentence
-				? 'understood_fixed_sentence'
-				: 'understood_fixed'
-			: source.fromSentence
-				? 'understood_checked'
-				: 'understood_new';
-		return t(key, { word: source.understood || source.word });
-	}
-
 	const save = once(async () => {
 		const sending = cards;
 		if (!sending) return;
 		sending.failure = '';
 		saving = true;
-		const fields = { ...sending.fields };
+		const fields = { ...latestCard(sending.chat) };
 		try {
 			await api('POST', `${url}/notes`, { id: sending.id, ...fields });
 			// A note the server already had is left as it was: send what changed since.
@@ -236,8 +181,6 @@
 		saved = true;
 	});
 
-	/** The sentence about the two cards, cut where the directions go. */
-	const makes = $derived(t('makes_cards').split(/(\{\w+\})/));
 </script>
 
 {#if failed}
@@ -337,75 +280,20 @@
 			/>
 		</div>
 	{/if}
-{:else if deck && cards && chatting && cards.chat}
+{:else if deck && cards}
 	<CardChat
 		deckId={id}
-		bind:chat={() => cards!.chat!, (changed) => cards && (cards.chat = changed)}
-		onuse={(fields) => {
-			chatting = false;
-			if (!cards?.source) return;
-			// The new version may have another example.
-			cards.source.replaced ||= !sameFields(cards.fields, fields);
-			cards.fields = fields;
-		}}
-		onclose={() => (chatting = false)}
-	/>
-{:else if deck && cards}
-	<ScreenHeader
+		bind:chat={() => cards!.chat, (changed) => cards && (cards.chat = changed)}
 		title={t('cards_for', { name: deck.name })}
 		backLabel={t('discard_back')}
 		onback={back}
-	/>
-	<div class="check">
-		{#if cards.source}
-			<div class="source">
-				<span>
-					{t(cards.source.sentence ? 'typed_both' : 'typed_word', {
-						word: cards.source.word,
-						sentence: cards.source.sentence
-					})}
-				</span>
-				{#if !cards.source.replaced}<b>{understood(cards.source)}</b>{/if}
-			</div>
-		{/if}
-		<CardBox>
-			<CardFields bind:fields={cards.fields} editing={cards.editing} readonly={saving} />
-		</CardBox>
-		<div class="makes">
-			{#each makes as part}
-				{#if part === '{forward}'}<b>{t('word_to_translation')}</b>
-				{:else if part === '{backward}'}<b>{t('translation_to_word')}</b>
-				{:else}{part}{/if}
-			{/each}
-		</div>
-	</div>
-	<div class="bottom">
-		<div class="pair">
-			<div>
-				<Button
-					label={cards.editing ? t('done_editing') : t('edit')}
-					kind="secondary"
-					onpress={() => cards && (cards.editing = !cards.editing)}
-				/>
-			</div>
-			{#if cards.source}
-				<div>
-					<Button
-						label={t('regenerate')}
-						kind="secondary"
-						disabled={saving}
-						onpress={() => {
-							if (!cards) return;
-							cards.chat = openChat(cards.chat ?? null, cards.fields);
-							chatting = true;
-						}}
-					/>
-				</div>
-			{/if}
-		</div>
-		{#if cards.failure}<Notice kind="error" text={errorText(cards.failure)} />{/if}
-		<Button label={t('save_cards')} disabled={saving} onpress={save} />
-	</div>
+		locked={saving}
+	>
+		{#snippet footer(_card, waiting)}
+			{#if cards?.failure}<Notice kind="error" text={errorText(cards.failure)} />{/if}
+			<Button label={t('save_cards')} disabled={saving || waiting} onpress={save} />
+		{/snippet}
+	</CardChat>
 {/if}
 
 {#if problem}
@@ -507,50 +395,4 @@
 		padding: 16px 16px 24px;
 	}
 
-	.check {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		padding: 0 16px;
-	}
-
-	.source {
-		overflow-wrap: anywhere;
-		color: var(--muted);
-		font-size: 14px;
-		line-height: 1.4;
-	}
-
-	.source b {
-		display: block;
-		color: var(--ink);
-	}
-
-	.makes {
-		padding: 0 4px;
-		color: var(--muted);
-		font-size: 15px;
-		line-height: 1.5;
-	}
-
-	.makes b {
-		color: var(--ink);
-	}
-
-	.pair {
-		display: flex;
-		gap: 10px;
-	}
-
-	.pair > div {
-		flex: 1;
-	}
-
-	.bottom {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 12px 16px 24px;
-	}
 </style>

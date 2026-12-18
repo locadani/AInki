@@ -1,20 +1,22 @@
-/** The chat that changes one card: what was asked, and the card after each message.
- * The screen holds it, so that its draft keeps it. */
+/** A card and the chat that changes it: what was asked, what was edited by hand,
+ * and the card after each. The screen holds it, so that its draft keeps it. */
 import type { Fields } from './cards.ts';
 
 export interface Step {
-	/** Empty for the card the chat started with, and for a change made by hand. */
+	/** Empty for the first card and for a change made by hand. */
 	asked: string;
+	/** Whether the learner changed the card by hand. */
+	edited?: boolean;
 	card: Fields;
 }
 
 export interface Chat {
-	/** Never empty: the last one is the card as the chat has it. */
+	/** Never empty: the last one is the card as it is now. */
 	steps: Step[];
-	/** The screen's card when the chat was last left, to notice a change by hand. */
-	left: Fields;
 	/** What is typed and not yet answered. */
 	message: string;
+	/** The card in the boxes while it is edited by hand. */
+	editing: Fields | null;
 }
 
 /** As many earlier messages as the server takes. */
@@ -26,17 +28,35 @@ const copy = ({ word, translation, explanation }: Fields): Fields => ({
 	explanation
 });
 
-export const sameFields = (a: Fields, b: Fields) =>
+const sameFields = (a: Fields, b: Fields) =>
 	a.word === b.word && a.translation === b.translation && a.explanation === b.explanation;
+
+const blank = (): Fields => ({ word: '', translation: '', explanation: '' });
 
 export const latestCard = (chat: Chat): Fields => chat.steps[chat.steps.length - 1].card;
 
-/** The chat of the screen's `card`, going on where it was left if there is one. */
-export function openChat(chat: Chat | null, card: Fields): Chat {
-	const step = { asked: '', card: copy(card) };
-	if (!chat) return { steps: [step], left: copy(card), message: '' };
-	const edited = !sameFields(card, chat.left) && !sameFields(card, latestCard(chat));
-	return { ...chat, steps: edited ? [...chat.steps, step] : chat.steps, left: copy(card) };
+export const startChat = (card: Fields): Chat => ({
+	steps: [{ asked: '', card: copy(card) }],
+	message: '',
+	editing: null
+});
+
+/** The chat of a card still to be written by hand. */
+export const startByHand = (): Chat => ({ ...startChat(blank()), editing: blank() });
+
+export const startEditing = (chat: Chat): Chat => ({ ...chat, editing: copy(latestCard(chat)) });
+
+export function doneEditing(chat: Chat): Chat {
+	const { editing } = chat;
+	if (!editing) return chat;
+	const latest = latestCard(chat);
+	if (sameFields(editing, latest)) return { ...chat, editing: null };
+	// Written by hand, what was typed first is where the card starts.
+	if (chat.steps.length === 1 && sameFields(latest, blank())) {
+		return { ...startChat(editing), message: chat.message };
+	}
+	const step = { asked: '', edited: true, card: copy(editing) };
+	return { ...chat, steps: [...chat.steps, step], editing: null };
 }
 
 export const withAnswer = (chat: Chat, asked: string, card: Fields): Chat => ({

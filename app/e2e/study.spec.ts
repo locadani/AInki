@@ -38,6 +38,7 @@ async function withNote(page: Page, explanation = EXPLANATION): Promise<string> 
 	await field(page, 'Word').fill('ev');
 	await field(page, 'Translation').fill('casa');
 	await field(page, 'Explanation').fill(explanation);
+	await button(page, 'Done').click();
 	await button(page, 'Save 2 cards').click();
 	await button(page, 'Back to decks').click();
 	return username;

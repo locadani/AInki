@@ -4,15 +4,13 @@
 	import { page } from '$app/state';
 	import { ApiError, api } from '#lib/api.ts';
 	import type { Fields } from '#lib/cards.ts';
-	import { openChat, type Chat } from '#lib/chat.ts';
+	import { latestCard, startChat, type Chat } from '#lib/chat.ts';
 	import Button from '#lib/components/Button.svelte';
 	import CardChat from '#lib/components/CardChat.svelte';
-	import CardFields from '#lib/components/CardFields.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Failed from '#lib/components/Failed.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import SaveButton from '#lib/components/SaveButton.svelte';
-	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import { draft } from '#lib/draft.ts';
 	import { errorText, t } from '#lib/i18n/index.ts';
 	import { leaving } from '#lib/leave.ts';
@@ -23,17 +21,16 @@
 	const url = `/api/notes/${encodeURIComponent(id)}`;
 	const key = `${session.me!.id}:card:${id}`;
 	/** What was not saved when the page was reloaded or the session ended. */
-	const kept = draft.load<{ fields: Fields; chat?: Chat | null }>(key);
+	const kept = draft.load<{ chat: Chat }>(key);
 
 	let deckId = $state('');
 	let saved = $state<Fields>();
-	let fields = $state<Fields>();
+	/** What the card says, and the chat that changes it. */
+	let chat = $state<Chat>();
 	let failed = $state(false);
 	let failure = $state('');
 	/** While a save is on its way: what is typed then would not be sent. */
 	let saving = $state(false);
-	let chat = $state<Chat | null>(kept?.chat ?? null);
-	let chatting = $state(false);
 	/** The "Delete" popup, while it is open. */
 	let deleting = $state<{ failure: string } | null>(null);
 
@@ -44,14 +41,14 @@
 			>('GET', url);
 			deckId = deck_id;
 			saved = { word, translation, explanation };
-			fields = kept?.fields ?? { word, translation, explanation };
+			chat = kept?.chat ?? startChat(saved);
 		} catch {
 			failed = true;
 		}
 	});
 
 	$effect(() => {
-		if (fields) draft.save(key, { fields, chat });
+		if (chat) draft.save(key, { chat });
 	});
 	// Left on purpose: with no session, the screen was taken away instead.
 	onDestroy(() => {
@@ -63,17 +60,16 @@
 	const leaveTo = leaving();
 	const leave = (replaceState = false) => leaveTo(`/decks/${deckId}`, replaceState);
 
-	/** Sends what is on screen; with `stay`, the screen is not left after it. */
-	const save = once(async (stay: boolean = false) => {
-		if (!fields) return;
+	const save = once(async () => {
+		if (!chat) return;
 		failure = '';
 		saving = true;
-		const sent = { ...fields };
+		const sent = { ...latestCard(chat) };
 		try {
 			await api('PUT', url, sent);
 			saved = sent;
 			// In place of this screen: "Back" must not return to it.
-			if (!stay) return await leave(true);
+			return await leave(true);
 		} catch (caught) {
 			failure = code(caught);
 		}
@@ -95,52 +91,32 @@
 
 {#if failed}
 	<Failed />
-{:else if fields && chatting && chat}
+{:else if chat}
 	<CardChat
 		{deckId}
 		bind:chat={() => chat!, (changed) => (chat = changed)}
-		onuse={(used) => {
-			chatting = false;
-			fields = used;
-			save(true);
-		}}
-		onclose={() => (chatting = false)}
-	/>
-{:else if fields}
-	<ScreenHeader title={t('edit_card')} backLabel={t('back_to_deck')} onback={() => leave()} />
-	<div class="fields">
-		<CardFields bind:fields editing readonly={saving} rows={8} />
-	</div>
-	<div class="rest"></div>
-	{#if failure}
-		<div class="failure"><Notice kind="error" text={errorText(failure)} /></div>
-	{/if}
-	<div class="buttons">
-		<div>
-			<Button
-				label={t('delete_card')}
-				kind="dangerOutline"
-				icon="trash"
-				onpress={() => (deleting = { failure: '' })}
-			/>
-		</div>
-		<div>
-			<Button
-				label={t('regenerate_ai')}
-				kind="secondary"
-				icon="refresh"
-				disabled={saving}
-				onpress={() => {
-					if (!fields) return;
-					chat = openChat(chat, fields);
-					chatting = true;
-				}}
-			/>
-		</div>
-		<div>
-			<SaveButton current={fields} {saved} busy={saving} onsave={() => save()} icon />
-		</div>
-	</div>
+		title={t('edit_card')}
+		backLabel={t('back_to_deck')}
+		onback={() => leave()}
+		locked={saving}
+	>
+		{#snippet footer(card, waiting)}
+			{#if failure}<Notice kind="error" text={errorText(failure)} />{/if}
+			<div class="buttons">
+				<div>
+					<Button
+						label={t('delete_card')}
+						kind="dangerOutline"
+						icon="trash"
+						onpress={() => (deleting = { failure: '' })}
+					/>
+				</div>
+				<div>
+					<SaveButton current={card} {saved} busy={saving || waiting} onsave={save} icon />
+				</div>
+			</div>
+		{/snippet}
+	</CardChat>
 {/if}
 
 {#if deleting}
@@ -157,25 +133,9 @@
 {/if}
 
 <style>
-	.fields {
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-		padding: 8px 16px;
-	}
-
-	.rest {
-		flex: 1;
-	}
-
-	.failure {
-		padding: 0 16px;
-	}
-
 	.buttons {
 		display: flex;
 		gap: 8px;
-		padding: 12px 16px 24px;
 	}
 
 	.buttons > div {

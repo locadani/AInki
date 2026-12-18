@@ -1,12 +1,22 @@
 <!--
-	A card changed by chat with the AI: the card as it is now on top, the messages
-	below, and every earlier card to look at or rewind to. Nothing is saved here.
+	The screen of a card, which is a chat with the AI about it: the card as it is
+	now on top, the messages below, and every earlier card to look at or rewind to.
+	The pencil changes the card by hand. Nothing is saved here: the screen's own
+	buttons, under the messages, do that.
 -->
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, type Snippet } from 'svelte';
 	import { ApiError, api } from '#lib/api.ts';
 	import type { Fields, Proposal } from '#lib/cards.ts';
-	import { earlierMessages, latestCard, rewound, withAnswer, type Chat } from '#lib/chat.ts';
+	import {
+		doneEditing,
+		earlierMessages,
+		latestCard,
+		rewound,
+		startEditing,
+		withAnswer,
+		type Chat
+	} from '#lib/chat.ts';
 	import { errorText, t } from '#lib/i18n/index.ts';
 	import { once } from '#lib/once.ts';
 	import AiPopup, { hasPopup } from './AiPopup.svelte';
@@ -22,15 +32,22 @@
 	let {
 		deckId,
 		chat = $bindable(),
-		onuse,
-		onclose
+		title,
+		backLabel,
+		onback,
+		locked = false,
+		footer
 	}: {
 		deckId: string;
 		/** Held by the screen, which keeps it if the session ends. */
 		chat: Chat;
-		/** The latest card is to be the screen's card. */
-		onuse: (fields: Fields) => void;
-		onclose: () => void;
+		title: string;
+		backLabel: string;
+		onback: () => void;
+		/** While a save is on its way: a change then would not be sent. */
+		locked?: boolean;
+		/** Given the latest card, and whether the AI is still changing it. */
+		footer: Snippet<[Fields, boolean]>;
 	} = $props();
 
 	/** The message on its way. */
@@ -43,6 +60,7 @@
 	let asking = $state(false);
 
 	const latest = $derived(latestCard(chat));
+	const busy = $derived(locked || !!pending);
 
 	/** Once closed, a late answer is dropped. */
 	let closed = false;
@@ -70,12 +88,6 @@
 		}
 	});
 
-	function use() {
-		const fields = { ...latest };
-		chat = { ...chat, left: fields };
-		onuse(fields);
-	}
-
 	function rewind() {
 		if (looking === null) return;
 		chat = rewound(chat, looking);
@@ -84,41 +96,56 @@
 	}
 
 	function label(index: number): string {
-		const { asked } = chat.steps[index];
+		const { asked, edited } = chat.steps[index];
 		if (asked) return t('card_after', { message: asked });
-		return t(index === 0 ? 'card_start' : 'card_edited');
+		return t(edited ? 'card_after_edit' : 'card_start');
 	}
 </script>
 
 <div class="chat">
-	<ScreenHeader title={t('chat_title')} backLabel={t('back')} onback={onclose} />
-	{#if looking === null}
+	<ScreenHeader {title} {backLabel} {onback} />
+	{#if chat.editing}
+		<div class="editing">
+			<CardBox><CardFields bind:fields={chat.editing} editing /></CardBox>
+		</div>
+		<div class="bottom">
+			<Button label={t('done')} onpress={() => (chat = doneEditing(chat))} />
+		</div>
+	{:else if looking === null}
 		<div class="latest">
 			<CardBox><CardFields fields={latest} editing={false} /></CardBox>
+			<div class="pencil">
+				<Button
+					label={t('edit_the_card')}
+					kind="secondary"
+					icon="pencil"
+					disabled={busy}
+					onpress={() => (chat = startEditing(chat))}
+				/>
+			</div>
 		</div>
 		<ChatThread steps={chat.steps} {pending} onlook={(index) => (looking = index)} />
 		<div class="bottom composer">
 			{#if failure}<Notice kind="error" text={errorText(failure)} />{/if}
-			<Field
-				label={t('chat_message')}
-				hideLabel
-				type="textarea"
-				rows={2}
-				maxlength={500}
-				placeholder={t('chat_message')}
-				readonly={!!pending}
-				bind:value={
-					() => (pending ? '' : chat.message), (value) => (chat = { ...chat, message: value })
-				}
-			/>
-			<div class="pair">
-				<div>
-					<Button label={t('use_card')} kind="secondary" disabled={!!pending} onpress={use} />
+			<div class="say">
+				<div class="box">
+					<Field
+						label={t('chat_message')}
+						hideLabel
+						maxlength={500}
+						autocomplete="off"
+						placeholder={t('chat_message')}
+						readonly={busy}
+						bind:value={
+							() => (pending ? '' : chat.message), (value) => (chat = { ...chat, message: value })
+						}
+					/>
 				</div>
-				<div>
-					<Button label={t('send')} disabled={!!pending || !chat.message.trim()} onpress={send} />
+				<div class="send">
+					<Button label={t('send')} disabled={busy || !chat.message.trim()} onpress={send} />
 				</div>
 			</div>
+			{@render footer(latest, !!pending)}
 		</div>
 	{:else}
 		<div class="halves">
@@ -135,7 +162,7 @@
 							kind="secondary"
 							icon="rewind"
 							labelled
-							disabled={!!pending}
+							disabled={busy}
 							onpress={() => (asking = true)}
 						/>
 					</div>
@@ -173,9 +200,24 @@
 	}
 
 	.latest {
+		position: relative;
 		flex: none;
 		display: flex;
-		max-height: 42dvh;
+		max-height: 40dvh;
+		padding: 0 16px;
+	}
+
+	.pencil {
+		position: absolute;
+		top: 8px;
+		right: 24px;
+		width: 52px;
+	}
+
+	.editing {
+		flex: 1;
+		min-height: 0;
+		display: flex;
 		padding: 0 16px;
 	}
 
@@ -203,7 +245,7 @@
 	.bottom {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 10px;
 		padding: 12px 16px 24px;
 	}
 
@@ -211,12 +253,19 @@
 		border-top: 1px solid var(--row-border);
 	}
 
-	.pair {
+	.say {
 		display: flex;
+		align-items: center;
 		gap: 8px;
 	}
 
-	.pair > div {
+	.box {
 		flex: 1;
+		min-width: 0;
+	}
+
+	.send {
+		flex: none;
+		width: 90px;
 	}
 </style>

@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { flushSync } from 'svelte';
+import { createRawSnippet, flushSync } from 'svelte';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { openChat, withAnswer } from '#lib/chat.ts';
+import { startByHand, startChat, withAnswer } from '#lib/chat.ts';
 import { setLanguage } from '#lib/i18n/index.ts';
 
 import Button from './Button.svelte';
@@ -370,7 +370,7 @@ describe('QrCode', () => {
 
 describe('CardChat', () => {
 	const card = (translation: string) => ({ word: 'ev', translation, explanation: 'Ev büyük.' });
-	const talked = () => withAnswer(openChat(null, card('casa')), 'shorter', card('dimora'));
+	const talked = () => withAnswer(startChat(card('casa')), 'shorter', card('dimora'));
 
 	/** A server that answers the card "abitazione", when `release` is called. */
 	function server(status = 200, body: object = card('abitazione')) {
@@ -384,18 +384,40 @@ describe('CardChat', () => {
 		return { fetch, release };
 	}
 
+	/** What the screen's buttons under the chat are given, as it is now. */
+	let given: () => string;
+	const footer = createRawSnippet<[{ translation: string }, boolean]>((card, waiting) => {
+		given = () => `${card().translation} ${waiting()}`;
+		return { render: () => '<i data-footer></i>' };
+	});
+
 	function chatting(chat = talked()) {
-		const onuse = vi.fn();
-		const onclose = vi.fn();
-		const view = render(CardChat, { deckId: 'd1', chat, onuse, onclose });
-		return { view, onuse, onclose };
+		const onback = vi.fn();
+		const view = render(CardChat, {
+			deckId: 'd1',
+			chat,
+			title: 'Edit card',
+			backLabel: 'Back to the deck',
+			onback,
+			footer
+		});
+		return { view, onback };
 	}
 
-	const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'What should change?' });
+	const box = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'What should change?' });
 	const type = (text: string) => fireEvent.input(box(), { target: { value: text } });
 	const miniature = (translation: string) =>
 		screen.getByRole<HTMLButtonElement>('button', { name: new RegExp(`^ev · ${translation}`) });
 	const settled = () => new Promise((resolve) => setTimeout(resolve));
+	const below = () => (document.querySelector('[data-footer]') ? given() : undefined);
+
+	async function editTranslation(to: string) {
+		await fireEvent.click(button('Edit the card'));
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Translation' }), {
+			target: { value: to }
+		});
+		await fireEvent.click(button('Done'));
+	}
 
 	it('sends the latest card and the earlier messages, and adds the answer', async () => {
 		const { fetch, release } = server();
@@ -406,7 +428,8 @@ describe('CardChat', () => {
 
 		expect(box().value).toBe('');
 		expect(screen.getByRole('status').textContent).toBe('Changing the card…');
-		expect(button('Use this card').disabled).toBe(true);
+		expect(button('Edit the card').disabled).toBe(true);
+		expect(below()).toBe('dimora true');
 		const [url, request] = fetch.mock.calls[0] as unknown as [string, RequestInit];
 		expect(url).toBe('/api/decks/d1/ai/regenerate');
 		expect(JSON.parse(request.body as string)).toEqual({
@@ -419,7 +442,33 @@ describe('CardChat', () => {
 		await settled();
 		expect(miniature('abitazione')).toBeTruthy();
 		expect(box().value).toBe('');
-		expect(screen.queryByRole('status')).toBeNull();
+		expect(below()).toBe('abitazione false');
+	});
+
+	it('records a change by hand, and sends the changed card next', async () => {
+		const { fetch } = server();
+		chatting();
+		await editTranslation('tana');
+
+		expect(screen.getByText('You edited the card')).toBeTruthy();
+		expect(below()).toBe('tana false');
+		await type('older');
+		await fireEvent.click(button('Send'));
+		const [, request] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+		expect(JSON.parse(request.body as string)).toEqual({
+			...card('tana'),
+			hints: 'older',
+			earlier: ['shorter']
+		});
+	});
+
+	it('has only the fields and "Done" while a card is being written', async () => {
+		chatting(startByHand());
+		expect(screen.queryByRole('textbox', { name: 'What should change?' })).toBeNull();
+		expect(below()).toBeUndefined();
+		await fireEvent.click(button('Done'));
+		expect(box()).toBeTruthy();
+		expect(screen.queryByText('You edited the card')).toBeNull();
 	});
 
 	it('keeps the message in the box when the call fails', async () => {
@@ -432,12 +481,6 @@ describe('CardChat', () => {
 
 		expect(screen.getByRole('alert').textContent).toBe("The AI didn't answer. Try again.");
 		expect(box().value).toBe('older');
-	});
-
-	it('puts the latest card on the screen', async () => {
-		const { onuse } = chatting();
-		await fireEvent.click(button('Use this card'));
-		expect(onuse).toHaveBeenCalledWith(card('dimora'));
 	});
 
 	it('drops an answer that comes after it was left', async () => {
@@ -467,7 +510,7 @@ describe('CardChat', () => {
 	});
 
 	it('shows an earlier card, and rewinds to it only when confirmed', async () => {
-		const { onuse } = chatting();
+		chatting();
 		await fireEvent.click(miniature('casa'));
 		expect(screen.getByText('The starting card')).toBeTruthy();
 
@@ -481,8 +524,7 @@ describe('CardChat', () => {
 			within(screen.getByRole('dialog')).getByRole('button', { name: 'Rewind' })
 		);
 		expect(screen.queryByRole('button', { name: /dimora/ })).toBeNull();
-		await fireEvent.click(button('Use this card'));
-		expect(onuse).toHaveBeenCalledWith(card('casa'));
+		expect(below()).toBe('casa false');
 	});
 
 	it('cannot be rewound while an answer is on its way', async () => {

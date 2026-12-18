@@ -42,6 +42,7 @@
 	<div class="thread">
 		{#each steps as step, index}
 			{#if step.asked}<div class="asked">{step.asked}</div>{/if}
+			{#if step.edited}<div class="edited">{t('card_edit')}</div>{/if}
 			<button type="button" class="card" onclick={() => tap(index)}>
 				<b>{step.card.word} · {step.card.translation}</b>
 				<span>{step.card.explanation}</span>
@@ -78,19 +79,32 @@
 	}
 
 	.asked,
+	.edited,
 	.card {
 		border-radius: 16px;
 		font-size: 15px;
 		line-height: 1.4;
 	}
 
-	.asked {
+	.asked,
+	.edited {
 		align-self: flex-end;
 		max-width: 85%;
 		padding: 10px 14px;
+	}
+
+	.asked {
 		background: var(--accent);
 		color: #fff;
 		white-space: pre-line;
+	}
+
+	/* A change by hand is the learner's too, but nothing was said. */
+	.edited {
+		border: 1.5px solid var(--accent);
+		background: #fff;
+		color: var(--accent);
+		font-weight: 700;
 	}
 
 	.card {
