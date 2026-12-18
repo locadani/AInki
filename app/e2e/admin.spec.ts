@@ -30,6 +30,7 @@ async function another(browser: Browser) {
 /** Invites somebody through the screen and has them accept in a second context. */
 async function invited(page: Page, browser: Browser): Promise<string> {
 	await button(page, 'Invite a user').click();
+	await field(page, 'Name').fill('Anna');
 	await button(page, 'Create invitation').click();
 	const url = await page.locator('.url').innerText();
 	const { context, page: guest } = await another(browser);
@@ -64,6 +65,10 @@ test('an invitation has a link and a QR code, and the person who follows it is l
 	await button(page, 'Invite a user').click();
 	await expect(heading(page, 'Invite a user')).toBeVisible();
 	await field(page, 'Link expires after (days)').fill('3');
+	await field(page, 'Name').fill('   ');
+	await button(page, 'Create invitation').click();
+	await expect(alert(page)).toHaveText('Enter a name of up to 40 characters.');
+	await field(page, 'Name').fill('Anna');
 	await button(page, 'Create invitation').click();
 	const url = await page.locator('.url').innerText();
 	expect(url).toMatch(/^http:\/\/127\.0\.0\.1:3501\/invite\/.+/);
@@ -73,6 +78,8 @@ test('an invitation has a link and a QR code, and the person who follows it is l
 	const { context, page: guest } = await another(browser);
 	const username = newName();
 	await guest.goto(url);
+	await expect(heading(guest, 'Welcome, Anna')).toBeVisible();
+	await expect(field(guest, 'Username')).toHaveValue('');
 	await field(guest, 'Username').fill(username);
 	await field(guest, 'Password').fill(PASSWORD);
 	await field(guest, 'Repeat password').fill(PASSWORD);
@@ -95,6 +102,9 @@ test('the invitations are listed, filtered and extended', async ({ page, browser
 	await button(page, 'Invite a user').click();
 	await expect(heading(page, 'Invitations')).toBeVisible();
 
+	// A name as long as it may be, with nowhere to break.
+	const long = `${'ş'.repeat(32)}${newName().slice(-8)}`;
+	await field(page, 'Name').fill(long);
 	await field(page, 'Link expires after (days)').fill('2');
 	await button(page, 'Create invitation').click();
 	await expect(page.getByText(/^Works once\. Expires on /)).toBeVisible();
@@ -104,6 +114,10 @@ test('the invitations are listed, filtered and extended', async ({ page, browser
 	const accepted = items.filter({ hasText: `Accepted by ${username}` });
 	await expect(items.filter({ hasText: 'Pending' }).first()).toContainText('Expires on');
 	await expect(accepted).toHaveCount(1);
+	await expect(accepted).toContainText('Anna');
+	const extendLong = items.filter({ hasText: long }).getByRole('button', { name: 'Extend' });
+	await extendLong.scrollIntoViewIfNeeded();
+	await expect(extendLong).toBeInViewport({ ratio: 1 });
 	await expect(accepted.getByRole('button', { name: 'Extend' })).toHaveCount(0);
 
 	await field(page, 'Status').selectOption({ label: 'Accepted' });
@@ -127,9 +141,11 @@ test('the invitations are listed, filtered and extended', async ({ page, browser
 	);
 	await field(page, 'Status').selectOption({ label: 'Expired' });
 	const mine = items.filter({ hasText: `Expired on ${day}` });
+	await expect(mine).toContainText(long);
 	await expect(mine).toHaveCount(1);
 	await mine.getByRole('button', { name: 'Extend' }).click();
 	// The popup says which invitation it extends.
+	await expect(page.getByRole('dialog').getByText(long)).toBeVisible();
 	await expect(page.getByRole('dialog').getByText(`Expired on ${day}`)).toBeVisible();
 	await field(page, 'Extend by (days)').fill('0');
 	await button(page, 'Extend').last().click();

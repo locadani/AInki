@@ -19,6 +19,7 @@
 	/** One invitation in the list: what `GET /api/admin/invites` answers. */
 	interface Listed {
 		id: string;
+		name: string | null;
 		expires_at: string;
 		accepted_by: string | null;
 		status: 'pending' | 'expired' | 'accepted';
@@ -26,12 +27,17 @@
 
 	const statuses = ['all', 'pending', 'expired', 'accepted'];
 
+	let name = $state('');
 	let days = $state('7');
 	let failure = $state('');
 	let invitation = $state<{ url: string; expires: Date }>();
 
 	const create = once(async () => {
 		failure = '';
+		if (!name.trim()) {
+			failure = 'bad_invite_name';
+			return;
+		}
 		const count = /^\d+$/.test(days) ? Number(days) : 0;
 		if (count < 1 || count > 365) {
 			failure = 'bad_days';
@@ -39,6 +45,7 @@
 		}
 		try {
 			const made = await api<{ token: string; expires_at: string }>('POST', '/api/admin/invites', {
+				name,
 				days: count
 			});
 			invitation = {
@@ -112,6 +119,10 @@
 		});
 	}
 
+	/** The line under the name. An expired or accepted one already says so. */
+	const stateOf = (one: Listed) =>
+		one.status === 'pending' ? `${t('invite_status.pending')} · ${detail(one)}` : detail(one);
+
 	const expiresOn = (date: Date) =>
 		date.toLocaleDateString(dateLocale(language.code), { day: 'numeric', month: 'long', year: 'numeric' });
 </script>
@@ -131,6 +142,7 @@
 		/>
 	{:else}
 		<p>{t('invite_text')}</p>
+		<Field label={t('invite_name')} bind:value={name} maxlength={40} />
 		<Field label={t('invite_days')} type="numeric" bind:value={days} />
 		{#if failure}<Notice kind="error" text={errorText(failure)} />{/if}
 		<Button label={t('create_invitation')} onpress={create} />
@@ -148,8 +160,13 @@
 			{#each invites as one (one.id)}
 				<li>
 					<div class="what">
-						<b class={one.status}>{t(`invite_status.${one.status}`)}</b>
-						<span>{detail(one)}</span>
+						{#if one.name}
+							<b>{one.name}</b>
+							<span class={one.status}>{stateOf(one)}</span>
+						{:else}
+							<b class={one.status}>{t(`invite_status.${one.status}`)}</b>
+							<span>{detail(one)}</span>
+						{/if}
 					</div>
 					{#if one.status !== 'accepted'}
 						<div class="act">
@@ -171,8 +188,8 @@
 {#if extending}
 	<Dialog
 		title={t('extend_title')}
-		headline={t(`invite_status.${extending.invite.status}`)}
-		sub={detail(extending.invite)}
+		headline={extending.invite.name ?? t(`invite_status.${extending.invite.status}`)}
+		sub={extending.invite.name ? stateOf(extending.invite) : detail(extending.invite)}
 		text={t('extend_text')}
 		error={extending.failure ? errorText(extending.failure) : undefined}
 		cancelLabel={t('cancel')}
@@ -224,6 +241,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
 	.what span {
@@ -236,7 +255,8 @@
 		width: 110px;
 	}
 
-	.expired {
+	.expired,
+	.what span.expired {
 		color: var(--danger);
 	}
 
