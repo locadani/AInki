@@ -273,15 +273,16 @@ for (const [period, title, when] of [
 	});
 }
 
-test('"Make cards" tapped twice asks once', async ({ page }) => {
+test('a loading view is shown while the cards are made', async ({ page }) => {
 	await adding(page);
 	const { sent, release } = await watch(page, CARD_URL, { held: true });
 	await field(page, 'Word').fill('ev');
 	await button(page, 'Make cards').dblclick();
-	await expect(button(page, 'Make cards')).toBeDisabled();
-	await expect(field(page, 'Word')).not.toBeEditable();
-	await expect(field(page, 'Sentence')).not.toBeEditable();
-	await expect(button(page, 'Write it yourself')).toBeDisabled();
+	await expect(page.getByRole('status')).toHaveText('Making your cards…');
+	await expect(text(page, 'The AI is writing the cards for “ev”. This can take a few seconds.')).toBeVisible();
+	await expect(page.getByRole('textbox')).toHaveCount(0);
+	await expect(button(page, 'Make cards')).toHaveCount(0);
+	await expect(button(page, 'Write it yourself')).toHaveCount(0);
 	release();
 	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
 	expect(sent).toHaveLength(1);

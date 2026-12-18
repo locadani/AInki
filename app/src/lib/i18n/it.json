@@ -160,6 +160,8 @@
 	"say_word_hint": "Di' la parola.",
 	"say_sentence_hint": "Di' la frase.",
 	"make_cards": "Crea le carte",
+	"making_cards": "Sto creando le carte…",
+	"making_cards_hint": "L’IA sta scrivendo le carte per “{word}”. Può volerci qualche secondo.",
 	"typed_word": "Hai scritto la parola «{word}»",
 	"typed_both": "Hai scritto la parola «{word}» e la frase «{sentence}»",
 	"understood_new": "Parola: {word}, con una nuova frase di esempio",
