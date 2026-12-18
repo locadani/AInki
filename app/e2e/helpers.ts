@@ -72,3 +72,10 @@ export async function create(page: Page, name: string, inside?: string) {
 	await button(page, 'Create deck').click();
 	await expect(heading(page, 'Decks')).toBeVisible();
 }
+
+/** Changes a card by hand: the pencil, the boxes, "Done". */
+export async function rewrite(page: Page, fields: Record<string, string>) {
+	await button(page, 'Edit the card').click();
+	for (const [label, value] of Object.entries(fields)) await field(page, label).fill(value);
+	await button(page, 'Done').click();
+}

@@ -12,6 +12,7 @@ import {
 	heading,
 	join,
 	PASSWORD,
+	rewrite,
 	row,
 	sql
 } from './helpers';
@@ -26,6 +27,18 @@ const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, ex
 const inDialog = (page: Page, title: string, name: string) =>
 	dialog(page, title).getByRole('button', { name, exact: true });
 const text = (page: Page, value: string) => page.getByText(value, { exact: true });
+
+const CHAT = 'Change this card';
+const box = (page: Page) => field(page, 'What should change?');
+/** A card of the chat, small: its name starts with the word and the translation. */
+const miniature = (page: Page, translation: string) =>
+	page.getByRole('button', { name: new RegExp(`^\\S+ · ${translation}( |$)`) });
+
+/** Sends `message` in the open chat. */
+async function ask(page: Page, message: string) {
+	await box(page).fill(message);
+	await button(page, 'Send').click();
+}
 
 /** A new account with the deck "Turkish", on its add screen. */
 async function adding(page: Page): Promise<string> {
@@ -57,6 +70,7 @@ async function onCard(page: Page): Promise<string> {
 	await button(page, 'Write it yourself').click();
 	await field(page, 'Word').fill('kitap');
 	await field(page, 'Translation').fill('libro');
+	await button(page, 'Done').click();
 	await button(page, 'Save 2 cards').click();
 	await button(page, 'Back to decks').click();
 	await row(page, 'Turkish').click();
@@ -148,16 +162,13 @@ test('a word makes cards to check and save', async ({ page }) => {
 	await make(page, ' ev ');
 
 	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
-	await expect(text(page, 'You typed the word “ev”')).toBeVisible();
-	await expect(text(page, 'Word: ev, with a new example sentence')).toBeVisible();
 	expect(sent).toEqual([{ word: 'ev', sentence: '' }]);
-	await expect(page.getByRole('textbox')).toHaveCount(0);
 	await expect(text(page, 'casa')).toBeVisible();
-	await expect(page.getByText(EXPLANATION)).toBeVisible();
-	await expect(button(page, 'Regenerate')).toBeVisible();
-	await button(page, 'Edit').click();
-	await field(page, 'Translation').fill('la casa');
-	await button(page, 'Done editing').click();
+	// On the card, and on its miniature in the chat.
+	await expect(page.getByText(EXPLANATION).first()).toBeVisible();
+	await expect(box(page)).toBeVisible();
+	await rewrite(page, { Translation: 'la casa' });
+	await expect(text(page, 'You edited the card')).toBeVisible();
 
 	await button(page, 'Save 2 cards').click();
 	await expect(page.getByRole('status')).toHaveText('2 cards saved to Turkish');
@@ -166,57 +177,6 @@ test('a word makes cards to check and save', async ({ page }) => {
 	await expect(field(page, 'Sentence')).toHaveValue('');
 	await expect(button(page, 'Make cards')).toHaveCount(0);
 	expect(stored(username)).toBe('ev/la casa');
-});
-
-for (const [name, word, sentence, typed, understood] of [
-	[
-		'a word and a sentence',
-		'ev',
-		'Ev büyük.',
-		'You typed the word “ev” and the sentence “Ev büyük.”',
-		'Word: ev, checked against your sentence, which is the example'
-	],
-	[
-		'a misspelled word and a sentence',
-		'evv',
-		'Ev büyük.',
-		'You typed the word “evv” and the sentence “Ev büyük.”',
-		'Word: ev (spelling fixed from your sentence), with your sentence as the example'
-	],
-	[
-		'a misspelled word alone',
-		'evv',
-		'',
-		'You typed the word “evv”',
-		'Word: ev (spelling fixed), with a new example sentence'
-	],
-	[
-		'a word in capitals',
-		'EV',
-		'',
-		'You typed the word “EV”',
-		'Word: ev, with a new example sentence'
-	]
-]) {
-	test(`the check screen says what was understood from ${name}`, async ({ page }) => {
-		await adding(page);
-		await make(page, word, sentence);
-		await expect(text(page, typed)).toBeVisible();
-		await expect(text(page, understood)).toBeVisible();
-	});
-}
-
-test('a Turkish capital İ is no spelling mistake', async ({ page }) => {
-	await adding(page);
-	await answer(page, CARD_URL, 200, {
-		word: 'iğne',
-		translation: 'ago',
-		explanation: '',
-		understood_word: 'iğne',
-		from_sentence: false
-	});
-	await make(page, 'İğne');
-	await expect(text(page, 'Word: iğne, with a new example sentence')).toBeVisible();
 });
 
 test('a problem with the word shows a popup and keeps the text', async ({ page }) => {
@@ -288,113 +248,97 @@ test('a loading view is shown while the cards are made', async ({ page }) => {
 	expect(sent).toHaveLength(1);
 });
 
-test('a card is regenerated on the check screen', async ({ page }) => {
+test('a card is changed by chat on the check screen', async ({ page }) => {
 	const username = await checking(page);
-	await button(page, 'Edit').click();
-	await field(page, 'Translation').fill('dimora');
-	await button(page, 'Done editing').click();
+	await expect(text(page, 'Say what should change. Each message uses your AI budget.')).toBeVisible();
+	await expect(box(page)).toHaveAttribute('maxlength', '500');
+	await expect(button(page, 'Send')).toBeDisabled();
+	await rewrite(page, { Translation: 'dimora' });
 
 	const { sent } = await watch(page, REGENERATE_URL);
-	await button(page, 'Regenerate').click();
-	await expect(dialog(page, 'Regenerate this card?')).toContainText(
-		'This uses your AI budget. Your card stays as it is until you confirm the new one.'
-	);
-	await expect(field(page, 'Hints (optional)')).toHaveAttribute(
-		'placeholder',
-		'For example: use a simpler sentence'
-	);
-	await expect(field(page, 'Hints (optional)')).toHaveAttribute('maxlength', '500');
-	await inDialog(page, 'Regenerate this card?', 'Cancel').click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
-	expect(sent).toHaveLength(0);
-
-	await button(page, 'Regenerate').click();
-	await field(page, 'Hints (optional)').fill('shorter');
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	const result = dialog(page, 'Replace your card?');
-	await expect(result).toContainText('casa');
-	await expect(result).toContainText(EXPLANATION);
+	await ask(page, 'shorter');
+	await expect(miniature(page, 'casa')).toHaveCount(2);
+	await ask(page, 'simpler');
+	await expect(miniature(page, 'casa')).toHaveCount(3);
+	const card = { word: 'ev', explanation: EXPLANATION };
+	// The first message goes with the card as it was changed by hand.
 	expect(sent).toEqual([
-		{ word: 'ev', translation: 'dimora', explanation: EXPLANATION, hints: 'shorter' }
+		{ ...card, translation: 'dimora', hints: 'shorter', earlier: [] },
+		{ ...card, translation: 'casa', hints: 'simpler', earlier: ['shorter'] }
 	]);
-	await inDialog(page, 'Replace your card?', 'Keep old').click();
-	await expect(text(page, 'dimora')).toBeVisible();
-
-	await button(page, 'Regenerate').click();
-	await expect(field(page, 'Hints (optional)')).toHaveValue('');
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	await inDialog(page, 'Replace your card?', 'Replace').click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
-	await expect(text(page, 'casa')).toBeVisible();
-	// The new version may have another example, so this is no longer said.
-	await expect(page.getByText(/^Word: ev,/)).toHaveCount(0);
-	await expect(text(page, 'You typed the word “ev”')).toBeVisible();
 
 	await button(page, 'Save 2 cards').click();
 	await expect(page.getByRole('status')).toHaveText('2 cards saved to Turkish');
 	expect(stored(username)).toBe('ev/casa');
 });
 
-test('"Regenerate" tapped twice asks once, and a cancelled answer is dropped', async ({ page }) => {
+test('"Send" tapped twice asks once, and an answer to a chat that was left is dropped', async ({
+	page
+}) => {
 	await checking(page);
 	const { sent, release } = await watch(page, REGENERATE_URL, { held: true });
-	await button(page, 'Regenerate').click();
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').dblclick();
-	await expect(dialog(page, 'Regenerating…')).toBeVisible();
-	await inDialog(page, 'Regenerating…', 'Cancel').click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await box(page).fill('shorter');
+	await button(page, 'Send').dblclick();
+	await expect(page.getByRole('status')).toHaveText('Changing the card…');
+	await button(page, 'Discard and go back').click();
 
 	const answered = page.waitForResponse(REGENERATE_URL);
 	release();
 	await (await answered).finished();
 	await page.waitForTimeout(500);
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(heading(page, 'Decks')).toBeVisible();
 	expect(sent).toHaveLength(1);
 });
 
-test('a regeneration that fails keeps the hints', async ({ page }) => {
+test('a change that fails keeps the message', async ({ page }) => {
 	await checking(page);
-	await button(page, 'Regenerate').click();
-	await field(page, 'Hints (optional)').fill('__silent__');
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	await expect(dialog(page, 'Regenerate this card?').getByRole('alert')).toHaveText(SILENT);
-	await expect(field(page, 'Hints (optional)')).toHaveValue('__silent__');
+	await ask(page, '__silent__');
+	await expect(alert(page)).toHaveText(SILENT);
+	await expect(box(page)).toHaveValue('__silent__');
 
-	await field(page, 'Hints (optional)').fill('__problem__');
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
+	await ask(page, '__problem__');
 	await expect(dialog(page, 'Problem with the word')).toContainText('We could not work out “ev”.');
 	await inDialog(page, 'Problem with the word', 'OK').click();
-	await expect(field(page, 'Hints (optional)')).toHaveValue('__problem__');
+	await expect(box(page)).toHaveValue('__problem__');
 
 	await answer(page, REGENERATE_URL, 429, limit('day'));
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
+	await button(page, 'Send').click();
 	await inDialog(page, 'Daily AI limit reached', 'OK').click();
-	await expect(field(page, 'Hints (optional)')).toHaveValue('__problem__');
-	await inDialog(page, 'Regenerate this card?', 'Cancel').click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(box(page)).toHaveValue('__problem__');
 });
 
-test('a saved card is regenerated and saved only on "Replace"', async ({ page }) => {
+test('an earlier card is looked at beside the new one, and rewound to', async ({ page }) => {
+	await onCard(page);
+	await ask(page, 'shorter');
+	await expect(miniature(page, 'casa')).toBeVisible();
+
+	await miniature(page, 'casa').click();
+	await expect(page.getByRole('status')).toHaveText('Current card');
+	await expect(page.getByRole('status')).toHaveCount(0);
+
+	await miniature(page, 'libro').click();
+	await expect(text(page, 'Now')).toBeVisible();
+	await expect(text(page, 'The starting card')).toBeVisible();
+	await button(page, 'Rewind').click();
+	await expect(dialog(page, 'Rewind to this card?')).toContainText('Later messages are deleted.');
+	await inDialog(page, 'Rewind to this card?', 'Rewind').click();
+	await expect(miniature(page, 'casa')).toHaveCount(0);
+	await expect(miniature(page, 'libro')).toHaveCount(1);
+});
+
+test('a saved card is changed only on "Save"', async ({ page }) => {
 	const username = await onCard(page);
 	let puts = 0;
 	page.on('request', (request) => (puts += Number(request.method() === 'PUT')));
 
-	await button(page, 'Regenerate with AI').click();
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	await inDialog(page, 'Replace your card?', 'Keep old').click();
-	await expect(field(page, 'Word')).toHaveValue('kitap');
-	await expect(button(page, 'Save')).toBeDisabled();
+	await ask(page, 'shorter');
+	await expect(miniature(page, 'casa')).toBeVisible();
 	expect(puts).toBe(0);
 	expect(stored(username)).toBe('kitap/libro');
 
-	await button(page, 'Regenerate with AI').click();
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	await inDialog(page, 'Replace your card?', 'Replace').click();
-	await expect(field(page, 'Word')).toHaveValue('ev');
-	await expect(field(page, 'Translation')).toHaveValue('casa');
-	await expect(heading(page, 'Edit card')).toBeVisible();
-	await expect(button(page, 'Save')).toBeDisabled();
-	await expect.poll(() => stored(username)).toBe('ev/casa');
+	await button(page, 'Save').click();
+	await expect(button(page, 'ev casa')).toBeVisible();
+	expect(stored(username)).toBe('ev/casa');
 	expect(puts).toBe(1);
 });
 
@@ -403,11 +347,11 @@ test('a replacement that cannot be saved stays on screen to save again', async (
 	await page.route('**/api/notes/*', (route) =>
 		route.request().method() === 'PUT' ? route.abort() : route.continue()
 	);
-	await button(page, 'Regenerate with AI').click();
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	await inDialog(page, 'Replace your card?', 'Replace').click();
+	await ask(page, 'shorter');
+	await expect(miniature(page, 'casa')).toBeVisible();
+	await button(page, 'Save').click();
 	await expect(alert(page)).toHaveText(FAILED);
-	await expect(field(page, 'Word')).toHaveValue('ev');
+	await expect(text(page, 'casa')).toBeVisible();
 
 	await page.unroute('**/api/notes/*');
 	await button(page, 'Save').click();
@@ -430,10 +374,12 @@ test('typed text outlives the session', async ({ page, context }) => {
 
 test('the card being checked outlives the session and a reload', async ({ page, context }) => {
 	const username = await checking(page);
-	await button(page, 'Edit').click();
+	await button(page, 'Edit the card').click();
 	await field(page, 'Translation').fill('dimora');
 	await page.reload();
+	// Also in the middle of a change by hand.
 	await expect(field(page, 'Translation')).toHaveValue('dimora');
+	await button(page, 'Done').click();
 
 	await context.clearCookies();
 	await button(page, 'Save 2 cards').click();
@@ -441,8 +387,7 @@ test('the card being checked outlives the session and a reload', async ({ page, 
 
 	await button(page, 'Add a card to Turkish with AI').click();
 	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
-	await expect(field(page, 'Translation')).toHaveValue('dimora');
-	await expect(text(page, 'You typed the word “ev”')).toBeVisible();
+	await expect(text(page, 'dimora')).toBeVisible();
 	await button(page, 'Save 2 cards').click();
 	await expect(page.getByRole('status')).toHaveText('2 cards saved to Turkish');
 	expect(stored(username)).toBe('ev/dimora');
@@ -453,21 +398,19 @@ test('the card being checked outlives the session and a reload', async ({ page, 
 	await expect(field(page, 'Word')).toHaveValue('');
 });
 
-test('a change to a card and its hints outlive the session', async ({ page, context }) => {
+test('a change to a card and its chat outlive the session', async ({ page, context }) => {
 	const username = await onCard(page);
 	const address = page.url();
-	await field(page, 'Translation').fill('il libro');
-	await button(page, 'Regenerate with AI').click();
-	await field(page, 'Hints (optional)').fill('shorter');
+	await rewrite(page, { Translation: 'il libro' });
+	await box(page).fill('shorter');
 	await context.clearCookies();
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
+	await button(page, 'Send').click();
 	await logInAgain(page, context, username);
 
 	await page.goto(address);
-	await expect(field(page, 'Translation')).toHaveValue('il libro');
+	await expect(text(page, 'il libro')).toBeVisible();
 	await expect(button(page, 'Save')).toBeEnabled();
-	await button(page, 'Regenerate with AI').click();
-	await expect(field(page, 'Hints (optional)')).toHaveValue('shorter');
+	await expect(box(page)).toHaveValue('shorter');
 });
 
 test('what is left on purpose is not kept', async ({ page }) => {
@@ -480,14 +423,16 @@ test('what is left on purpose is not kept', async ({ page }) => {
 	await button(page, 'Write it yourself').click();
 	await field(page, 'Word').fill('kitap');
 	await field(page, 'Translation').fill('libro');
+	await button(page, 'Done').click();
 	await button(page, 'Save 2 cards').click();
 	await button(page, 'Back to decks').click();
 	await row(page, 'Turkish').click();
 	await button(page, 'kitap libro').click();
-	await field(page, 'Translation').fill('il libro');
+	await rewrite(page, { Translation: 'il libro' });
 	await button(page, 'Back to the deck').click();
 	await button(page, 'kitap libro').click();
-	await expect(field(page, 'Translation')).toHaveValue('libro');
+	await expect(text(page, 'libro')).toBeVisible();
+	await expect(button(page, 'Save')).toBeDisabled();
 });
 
 // Voice. The fake microphone makes a sound, and the fake AI hears the word "ev".
@@ -552,7 +497,6 @@ voiceTest('a mic fills its own field with what was heard, and makes no card', as
 	await field(page, 'Word').fill('evi');
 	await button(page, 'Make cards').click();
 	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
-	await expect(text(page, 'You typed the word “evi” and the sentence “Ev büyük.”')).toBeVisible();
 	await expect(page.getByText('Heard')).toHaveCount(0);
 });
 

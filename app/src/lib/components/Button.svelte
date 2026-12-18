@@ -19,6 +19,7 @@
 		label,
 		kind = 'primary',
 		icon,
+		labelled = false,
 		disabled = false,
 		onpress
 	}: {
@@ -26,13 +27,16 @@
 		kind?: ButtonKind;
 		/** Shown instead of the label, which then only names the button. */
 		icon?: IconName;
+		/** With it, the icon shows before the label instead. */
+		labelled?: boolean;
 		disabled?: boolean;
 		onpress: () => void;
 	} = $props();
 </script>
 
 <button type="button" class={kind} {disabled} aria-label={label} onclick={() => onpress()}>
-	{#if icon}<Icon name={icon} />{:else}{label}{/if}
+	{#if icon}<Icon name={icon} />{/if}
+	{#if !icon || labelled}{label}{/if}
 </button>
 
 <style>
@@ -40,6 +44,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		gap: 6px;
 		width: 100%;
 		min-height: 52px;
 		padding: 0 14px;

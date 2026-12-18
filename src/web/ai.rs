@@ -83,6 +83,9 @@ async fn card(
 struct Regenerate {
     #[serde(flatten)]
     card: notes::Fields,
+    /// What was asked before in the same chat.
+    #[serde(default)]
+    earlier: Vec<String>,
     #[serde(default)]
     hints: String,
 }
@@ -99,6 +102,7 @@ async fn regenerate(
         user.id,
         deck_id,
         &form.card,
+        &form.earlier,
         &form.hints,
     )
     .await?;
