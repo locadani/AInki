@@ -1262,6 +1262,41 @@ async fn a_regeneration_of_too_much_or_of_no_word_is_not_asked(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_regeneration_lists_the_earlier_messages_before_the_new_one(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+    prompts::upload(&pool, b"{{hints}}").await.unwrap();
+    let body = json!({
+        "word": "ev", "translation": "casa", "explanation": "",
+        "earlier": [" shorter ", "", "in the past"], "hints": "even shorter",
+    });
+
+    assert_eq!(ada.regenerate(body).await.0, 200);
+
+    assert_eq!(
+        ada.spy.prompts(),
+        [
+            "Earlier requests, already in the current card:\n- shorter\n- in the past\n\
+          Asked now: even shorter"
+        ]
+    );
+}
+
+#[sqlx::test]
+async fn too_many_or_too_long_earlier_messages_are_not_asked(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+    let with = |earlier: Vec<String>| json!({"word": "ev", "translation": "casa", "explanation": "", "earlier": earlier});
+    let refused = (StatusCode::BAD_REQUEST, error("failed"));
+    let short = "a".to_string();
+
+    assert_eq!(ada.regenerate(with(vec![short.clone(); 11])).await, refused);
+    assert_eq!(ada.regenerate(with(vec!["ü".repeat(501)])).await, refused);
+    assert_eq!(ada.spy.fake.calls(), 0);
+
+    assert_eq!(ada.regenerate(with(vec![short; 10])).await.0, 200);
+    assert_eq!(ada.regenerate(with(vec!["ü".repeat(500)])).await.0, 200);
+}
+
+#[sqlx::test]
 async fn a_reached_limit_stops_every_route(pool: PgPool) {
     let mut ada = learner(&pool, "ada").await;
     spend(&pool, ada.user, 50_000, Utc::now()).await;

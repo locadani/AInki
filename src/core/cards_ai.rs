@@ -15,6 +15,8 @@ use super::{
 const MAX_WORD_CHARS: usize = 100;
 const MAX_SENTENCE_CHARS: usize = 500;
 const MAX_HINTS_CHARS: usize = 500;
+/// How many earlier messages of a chat come with a new one.
+const MAX_EARLIER: usize = 10;
 /// What a browser records in; its codec may follow.
 const AUDIO_TYPES: [&str; 2] = ["audio/mp4", "audio/webm"];
 
@@ -121,6 +123,22 @@ pub async fn draft(
     ask(pool, ai, user_id, deck_id, request).await
 }
 
+/// What the prompt is told is wanted: the new message, after the earlier ones
+/// of the chat, which make it understandable.
+fn wanted(earlier: &[String], hints: &str) -> String {
+    let earlier: Vec<String> = earlier
+        .iter()
+        .map(|message| message.trim())
+        .filter(|message| !message.is_empty())
+        .map(|message| format!("- {message}"))
+        .collect();
+    if earlier.is_empty() {
+        return hints.to_string();
+    }
+    let earlier = earlier.join("\n");
+    format!("Earlier requests, already in the current card:\n{earlier}\nAsked now: {hints}")
+}
+
 /// Another version of a card as the learner has it, following their hints.
 pub async fn regenerate(
     pool: &PgPool,
@@ -128,6 +146,7 @@ pub async fn regenerate(
     user_id: Uuid,
     deck_id: Uuid,
     card: &notes::Fields,
+    earlier: &[String],
     hints: &str,
 ) -> Result<Draft> {
     let [word, translation, explanation] =
@@ -142,17 +161,22 @@ pub async fn regenerate(
         .iter()
         .any(|field| longer_than(field, notes::MAX_FIELD_CHARS))
         || longer_than(hints, MAX_HINTS_CHARS)
+        || earlier.len() > MAX_EARLIER
+        || earlier
+            .iter()
+            .any(|message| longer_than(message, MAX_HINTS_CHARS))
     {
         return Err(Error::Invalid);
     }
     let current_card =
         format!("Word: {word}\nTranslation: {translation}\nExplanation:\n{explanation}");
+    let hints = wanted(earlier, hints);
     let request = Request {
         kind: Kind::Regeneration,
         input: word,
         target: "",
         current_card: &current_card,
-        hints,
+        hints: &hints,
         from_sentence: false,
     };
     ask(pool, ai, user_id, deck_id, request).await
