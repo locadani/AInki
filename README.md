@@ -1,6 +1,6 @@
 # AInki
 
-A self-hosted, multi-user spaced repetition app written in Rust. You can add cards from anywhere with an internet connection, not only from a desktop.
+A multi-user spaced repetition app written in Rust. You can add cards from anywhere with an internet connection, not only from a desktop.
 
 > **Status:** the first release is deployed on Google Cloud Run: <https://ainki-289950708951.europe-west3.run.app/>. The real AI models and their prices are still open (see [Still open](#still-open)).
 
