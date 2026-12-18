@@ -304,3 +304,27 @@ pub async fn upload_prompt(pool: &PgPool, admin_id: Uuid, file: &[u8]) -> Result
     check_admin(pool, admin_id).await?;
     prompts::upload(pool, file).await
 }
+
+/// What was written for the learning language `code`.
+pub async fn language_instructions(pool: &PgPool, admin_id: Uuid, code: &str) -> Result<String> {
+    check_admin(pool, admin_id).await?;
+    prompts::instructions(pool, code).await
+}
+
+pub async fn all_language_instructions(
+    pool: &PgPool,
+    admin_id: Uuid,
+) -> Result<Vec<prompts::Instructions>> {
+    check_admin(pool, admin_id).await?;
+    prompts::all_instructions(pool).await
+}
+
+pub async fn set_language_instructions(
+    pool: &PgPool,
+    admin_id: Uuid,
+    code: &str,
+    body: &str,
+) -> Result<()> {
+    check_admin(pool, admin_id).await?;
+    prompts::set_instructions(pool, code, body).await
+}

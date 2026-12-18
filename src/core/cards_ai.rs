@@ -169,6 +169,7 @@ async fn ask(
     let (learning, starting) = decks::languages_of(pool, user_id, deck_id).await?;
     let settings = decks::settings(pool, user_id, deck_id).await?;
     let template = prompts::current(pool).await?;
+    let language_instructions = prompts::instructions(pool, &learning.code).await?;
     let prompt = prompts::fill(
         &template,
         &Values {
@@ -182,6 +183,7 @@ async fn ask(
             target: request.target,
             current_card: request.current_card,
             hints: request.hints,
+            language_instructions: &language_instructions,
         },
     );
     let meta = Meta {

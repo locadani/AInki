@@ -10,7 +10,7 @@
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import SettingsFields from '#lib/components/SettingsFields.svelte';
-	import { languageName, path, rows, tree, type Deck, type Language } from '#lib/decks.ts';
+	import { languageChoices, path, rows, tree, type Deck, type Language } from '#lib/decks.ts';
 	import { errorText, t } from '#lib/i18n/index.ts';
 	import { language } from '#lib/i18n/language.svelte.ts';
 	import { once } from '#lib/once.ts';
@@ -63,30 +63,7 @@
 		...rows(tree(decks)).map(({ deck }) => ({ value: deck.id, label: path(decks, deck.id) }))
 	]);
 
-	const named = $derived(
-		languages.map(({ code, english_name }) => ({
-			code,
-			english_name,
-			name: languageName(code, english_name, language.code)
-		}))
-	);
-	// Two codes can have the same name; it is listed once.
-	const suggestions = $derived(
-		[...new Set(named.map((one) => one.name))].sort((a, b) => a.localeCompare(b, language.code))
-	);
-
-	/** The code of the language typed, or nothing when it is none of the list. */
-	function codeOf(typed: string): string {
-		const text = typed.trim();
-		const found =
-			named.find(
-				(one) =>
-					one.name.toLocaleLowerCase(language.code) === text.toLocaleLowerCase(language.code)
-			) ?? named.find((one) => one.english_name.toLowerCase() === text.toLowerCase());
-		return found?.code ?? '';
-	}
-
-	const nameOfCode = (code: string) => named.find((one) => one.code === code)?.name ?? code;
+	const choices = $derived(languageChoices(languages, language.code));
 
 	// The languages are in bold, so the sentence is cut where they go.
 	const sentence = $derived(t('same_languages').split('{languages}'));
@@ -101,7 +78,7 @@
 		}
 		const deck = parent
 			? { name, parent_id: parent }
-			: { name, learning: codeOf(learning), starting: codeOf(starting), settings: chosen };
+			: { name, learning: choices.codeOf(learning), starting: choices.codeOf(starting), settings: chosen };
 		try {
 			await api('POST', '/api/decks', deck);
 			await goto('/');
@@ -130,8 +107,8 @@
 				<p>
 					{sentence[0]}<b
 						>{t('language_pair', {
-							learning: nameOfCode(inherited.learning),
-							starting: nameOfCode(inherited.starting)
+							learning: choices.nameOf(inherited.learning),
+							starting: choices.nameOf(inherited.starting)
 						})}</b
 					>{sentence[1]}
 				</p>
@@ -140,13 +117,13 @@
 			<Combobox
 				label={t('learning_language')}
 				placeholder={t('search_languages')}
-				options={suggestions}
+				options={choices.names}
 				bind:value={learning}
 			/>
 			<Combobox
 				label={t('starting_language')}
 				placeholder={t('search_languages')}
-				options={suggestions}
+				options={choices.names}
 				bind:value={starting}
 			/>
 			<SettingsFields bind:form={settings} bind:tip choose />

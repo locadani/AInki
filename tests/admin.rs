@@ -610,6 +610,55 @@ async fn the_prompt_is_read_and_replaced(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn instructions_of_a_language_are_saved_read_and_removed(pool: PgPool) {
+    let (mut boss, _) = make_admin(&pool).await;
+    let path = "/api/admin/languages/tr/instructions";
+    let holds = |text: &str| (StatusCode::OK, json!({ "instructions": text }));
+
+    assert_eq!(boss.get(path).await, holds(""));
+    let given = json!({"instructions": "  Give the aorist.\nAnd the case.  "});
+    assert_eq!(boss.put(path, given).await.0, StatusCode::OK);
+    assert_eq!(
+        boss.get(path).await,
+        holds("Give the aorist.\nAnd the case.")
+    );
+    assert_eq!(
+        boss.get("/api/admin/languages/de/instructions").await,
+        holds("")
+    );
+
+    let listed = json!([{"language": "tr", "instructions": "Give the aorist.\nAnd the case."}]);
+    let list = boss.get("/api/admin/language-instructions").await;
+    assert_eq!(list, (StatusCode::OK, listed));
+
+    for bad in ["a\u{0}b".to_string(), "x".repeat(10_001)] {
+        let (status, body) = boss.put(path, json!({ "instructions": bad })).await;
+        assert_eq!(
+            (status, &body["error"]),
+            (StatusCode::BAD_REQUEST, &json!("failed"))
+        );
+    }
+    assert_eq!(
+        boss.get(path).await,
+        holds("Give the aorist.\nAnd the case.")
+    );
+
+    assert_eq!(
+        boss.put(path, json!({"instructions": " \n "})).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(boss.get(path).await, holds(""));
+
+    let list = boss.get("/api/admin/language-instructions").await;
+    assert_eq!(list, (StatusCode::OK, json!([])));
+
+    let unknown = "/api/admin/languages/xx/instructions";
+    assert_eq!(boss.get(unknown).await.0, StatusCode::NOT_FOUND);
+    let put = boss.put(unknown, json!({"instructions": "a"})).await;
+    assert_eq!(put.0, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
 async fn feedback_is_sent_by_users_and_read_by_the_admin(pool: PgPool) {
     let (mut boss, _) = make_admin(&pool).await;
     let (mut anna, _) = user(&pool, "anna").await;
@@ -710,6 +759,21 @@ async fn core_functions_refuse_whoever_is_not_the_admin(pool: PgPool) {
     assert!(nope(admin::reset_link(&pool, anna, bea).await.unwrap_err()));
     assert!(nope(admin::default_limit(&pool, anna).await.unwrap_err()));
     assert!(nope(admin::prompt(&pool, anna).await.unwrap_err()));
+    assert!(nope(
+        admin::language_instructions(&pool, anna, "tr")
+            .await
+            .unwrap_err()
+    ));
+    assert!(nope(
+        admin::all_language_instructions(&pool, anna)
+            .await
+            .unwrap_err()
+    ));
+    assert!(nope(
+        admin::set_language_instructions(&pool, anna, "tr", "x")
+            .await
+            .unwrap_err()
+    ));
     assert!(nope(
         anki::core::feedback::list(&pool, anna).await.unwrap_err()
     ));

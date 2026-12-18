@@ -49,7 +49,7 @@ test('only the admin has the admin screens', async ({ page }) => {
 	await join(page);
 	await expect(heading(page, 'Admin')).toHaveCount(0);
 	await expect(button(page, 'Invite a user')).toHaveCount(0);
-	for (const path of ['users', 'users/x', 'invite', 'limit', 'prompt', 'feedback']) {
+	for (const path of ['users', 'users/x', 'invite', 'limit', 'prompt', 'languages', 'feedback']) {
 		await page.goto(`/admin/${path}`);
 		await expect(alert(page)).toHaveText('Something went wrong. Try again.');
 		await expect(heading(page, 'Users')).toHaveCount(0);
@@ -279,6 +279,50 @@ test('a reset link works once for the user', async ({ page, browser }) => {
 	await button(guest, 'Save password').click();
 	await expect(text(guest, 'New password saved. Log in with it.')).toBeVisible();
 	await context.close();
+});
+
+test('the instructions of a language are written, kept and removed', async ({ page }) => {
+	await admin(page);
+	await button(page, 'Language instructions').click();
+	await expect(heading(page, 'Language instructions')).toBeVisible();
+	const language = page.getByRole('combobox', { name: 'Language', exact: true });
+	const box = field(page, 'Instructions');
+	const pick = async (name: string) => {
+		await language.fill(name);
+		await page.getByRole('option', { name, exact: true }).click();
+	};
+	await expect(box).toHaveCount(0);
+
+	// A language of its own, so no other test's card is made with this.
+	await pick('Basque');
+	await expect(box).toHaveValue('');
+	await expect(button(page, 'Save')).toBeDisabled();
+	await box.fill('Give the ergative.');
+	await button(page, 'Save').click();
+	await expect(text(page, 'Instructions saved')).toBeVisible();
+	await expect(button(page, 'Save')).toBeDisabled();
+	const listed = page.getByRole('button', { name: /^Basque/ });
+	await expect(listed).toContainText('Give the ergative.');
+
+	await pick('Welsh');
+	await expect(box).toHaveValue('');
+	await expect(text(page, 'Instructions saved')).toHaveCount(0);
+	await listed.click();
+	await expect(language).toHaveValue('Basque');
+	await expect(box).toHaveValue('Give the ergative.');
+
+	await button(page, 'Delete').click();
+	const asked = dialog(page, 'Delete the instructions for Basque?');
+	await asked.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(box).toHaveValue('Give the ergative.');
+	await button(page, 'Delete').click();
+	await asked.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(box).toHaveValue('');
+	await expect(listed).toHaveCount(0);
+	await expect(button(page, 'Delete')).toHaveCount(0);
+	await page.reload();
+	await pick('Basque');
+	await expect(box).toHaveValue('');
 });
 
 test('the standard prompt is shown, replaced, and a bad file refused', async ({ page }, info) => {

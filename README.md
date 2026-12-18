@@ -33,7 +33,7 @@ An invite-only web app where you make cards with AI, typed or spoken, and study 
 - **Study.** FSRS scheduling with Again, Hard, Good and Easy, new and review limits per day.
 - **AI limits and costs.** Every AI call is checked against the user's limit first and recorded with its cost afterwards, also when the card is later discarded. The price of each model is in `config/prices.toml`. A daily limit is a twentieth of the monthly one.
 - **Export.** A deck can be exported as an Anki file (`.apkg`).
-- **Admin.** Under "Admin" on the account screen: invitations, users with their spending and limit, reset links, the standard prompt for AI cards, and the feedback users send.
+- **Admin.** Under "Admin" on the account screen: invitations, users with their spending and limit, reset links, the standard prompt for AI cards, extra instructions for each learning language, and the feedback users send.
 - **Languages.** The app is in English, Italian, German and Turkish.
 
 ## Architecture

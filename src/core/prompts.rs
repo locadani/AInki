@@ -8,6 +8,10 @@ use sqlx::PgPool;
 
 use super::{Error, Result};
 
+/// Where the instructions of the learning language go.
+const INSTRUCTIONS: &str = "{{language_instructions}}";
+const MAX_INSTRUCTIONS_CHARS: usize = 10_000;
+
 /// The largest prompt that can be uploaded, in bytes.
 const MAX_BYTES: usize = 65_536;
 
@@ -24,6 +28,8 @@ pub struct Values<'a> {
     pub target: &'a str,
     pub current_card: &'a str,
     pub hints: &'a str,
+    /// What the admin wrote for the learning language.
+    pub language_instructions: &'a str,
 }
 
 /// The prompt in use.
@@ -45,6 +51,61 @@ pub async fn upload(pool: &PgPool, file: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// What was written for the language `code`, empty when nothing was.
+pub async fn instructions(pool: &PgPool, code: &str) -> Result<String> {
+    let found: Option<String> = sqlx::query_scalar(
+        "select coalesce(i.body, '') from languages l
+         left join language_instructions i on i.language = l.code
+         where l.code = $1",
+    )
+    .bind(code)
+    .fetch_optional(pool)
+    .await?;
+    found.ok_or(Error::NotFound)
+}
+
+#[derive(Debug, serde::Serialize, sqlx::FromRow)]
+pub struct Instructions {
+    pub language: String,
+    pub instructions: String,
+}
+
+/// Every language something was written for.
+pub async fn all_instructions(pool: &PgPool) -> Result<Vec<Instructions>> {
+    let all = sqlx::query_as(
+        "select language, body as instructions from language_instructions order by language",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(all)
+}
+
+/// Keeps `body` for the language `code`. A blank one removes what was there.
+pub async fn set_instructions(pool: &PgPool, code: &str, body: &str) -> Result<()> {
+    // Also says when there is no such language.
+    instructions(pool, code).await?;
+    let body = body.trim();
+    if body.is_empty() {
+        sqlx::query("delete from language_instructions where language = $1")
+            .bind(code)
+            .execute(pool)
+            .await?;
+        return Ok(());
+    }
+    if body.chars().count() > MAX_INSTRUCTIONS_CHARS || text_of(body.as_bytes()).is_none() {
+        return Err(Error::Invalid);
+    }
+    sqlx::query(
+        "insert into language_instructions (language, body) values ($1, $2)
+         on conflict (language) do update set body = excluded.body",
+    )
+    .bind(code)
+    .bind(body)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// The file as a prompt, or None if it cannot be one: it must be text of a
 /// sensible length that says something, with no control character other than
 /// those of line ends and tabs.
@@ -59,6 +120,7 @@ pub fn text_of(file: &[u8]) -> Option<&str> {
 
 /// `template` with each `{{name}}` of `values` filled in. What is filled in is
 /// not looked at again, so a user cannot write a placeholder of their own.
+/// A template with no place for the language instructions gets them at its end.
 pub fn fill(template: &str, values: &Values) -> String {
     let named = [
         ("{{learning_language}}", values.learning_language),
@@ -71,6 +133,7 @@ pub fn fill(template: &str, values: &Values) -> String {
         ("{{target}}", values.target),
         ("{{current_card}}", values.current_card),
         ("{{hints}}", values.hints),
+        (INSTRUCTIONS, values.language_instructions),
     ];
     let mut filled = String::with_capacity(template.len());
     let mut rest = template;
@@ -89,7 +152,12 @@ pub fn fill(template: &str, values: &Values) -> String {
             }
         }
     }
-    filled + rest
+    filled += rest;
+    if !values.language_instructions.is_empty() && !template.contains(INSTRUCTIONS) {
+        filled.push_str("\n\n");
+        filled.push_str(values.language_instructions);
+    }
+    filled
 }
 
 /// The shape of the reply that makes a card.
@@ -121,7 +189,7 @@ mod tests {
     use super::*;
     use crate::core::Error;
 
-    const NAMES: [&str; 10] = [
+    const NAMES: [&str; 11] = [
         "learning_language",
         "starting_language",
         "level",
@@ -132,6 +200,7 @@ mod tests {
         "target",
         "current_card",
         "hints",
+        "language_instructions",
     ];
 
     fn every_name() -> String {
@@ -151,10 +220,21 @@ mod tests {
             target: "8",
             current_card: "9",
             hints: "10",
+            language_instructions: "11",
         };
         let template = format!("{}, again {{{{input}}}}", every_name());
 
-        assert_eq!(fill(&template, &values), "1|2|3|4|5|6|7|8|9|10, again 7");
+        assert_eq!(fill(&template, &values), "1|2|3|4|5|6|7|8|9|10|11, again 7");
+    }
+
+    #[test]
+    fn a_prompt_without_their_place_gets_the_instructions_at_its_end() {
+        let values = Values {
+            language_instructions: "Give the aorist.",
+            ..Values::default()
+        };
+
+        assert_eq!(fill("A card.", &values), "A card.\n\nGive the aorist.");
     }
 
     #[test]
@@ -173,7 +253,7 @@ mod tests {
 
     #[test]
     fn an_empty_value_leaves_nothing_behind() {
-        assert_eq!(fill(&every_name(), &Values::default()), "|||||||||");
+        assert_eq!(fill(&every_name(), &Values::default()), "||||||||||");
     }
 
     #[test]
