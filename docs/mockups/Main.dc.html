@@ -90,6 +90,42 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <div style="display:flex;gap:10px"><div style="flex:1"><dc-import name="Button" label="{{ editLabel }}" kind="secondary" on-press="{{ toggleEdit }}" hint-size="100%,52px"></dc-import></div><sc-if value="{{ generated }}" hint-placeholder-val="{{ true }}"><div style="flex:1"><dc-import name="Button" label="Regenerate" kind="secondary" on-press="{{ regen }}" hint-size="100%,52px"></dc-import></div></sc-if></div>
 <sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if>
 <dc-import name="Button" label="Save 2 cards" on-press="{{ save }}" hint-size="100%,52px"></dc-import></div></sc-if>
+<sc-if value="{{ isChat }}" hint-placeholder-val="{{ false }}">
+<dc-import name="ScreenHeader" title="Change this card" back-label="Back" on-back="{{ chatBack }}" hint-size="100%,64px"></dc-import>
+<sc-if value="{{ comparing }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:0 16px">
+<div style="flex:1 1 0;min-height:0;background:#fff;border:1px solid #dde2ea;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow:auto"><div style="font-size:13px;color:#56627a;font-weight:700">Now</div>
+<div><div style="font-size:13px;color:#56627a">Word</div><div style="font-size:24px;font-weight:700">{{ latest.word }}</div></div>
+<div><div style="font-size:13px;color:#56627a">Translation</div><div style="font-size:24px;font-weight:700">{{ latest.translation }}</div></div>
+<div><div style="font-size:13px;color:#56627a">Explanation</div><div style="font-size:15px;line-height:1.5;white-space:pre-line">{{ latest.explanation }}</div></div></div>
+<div style="flex:1 1 0;min-height:0;background:#fff;border:1px solid #dde2ea;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow:auto;border:2px solid #3b36c9"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div style="font-size:13px;color:#56627a;font-weight:700">{{ olderTag }}</div><button onClick="{{ askRewind }}" style="flex:none;min-height:44px;display:flex;align-items:center;gap:6px;background:#fff;border:1.5px solid #c9d0dc;border-radius:12px;padding:0 12px;font-size:15px;font-weight:700"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>Rewind</button></div>
+<div><div style="font-size:13px;color:#56627a">Word</div><div style="font-size:24px;font-weight:700">{{ older.word }}</div></div>
+<div><div style="font-size:13px;color:#56627a">Translation</div><div style="font-size:24px;font-weight:700">{{ older.translation }}</div></div>
+<div><div style="font-size:13px;color:#56627a">Explanation</div><div style="font-size:15px;line-height:1.5;white-space:pre-line">{{ older.explanation }}</div></div></div>
+</div>
+<div style="padding:12px 16px 24px;display:flex;gap:8px">
+<div style="flex:1"><dc-import name="Button" label="Close" kind="secondary" on-press="{{ closeOlder }}" hint-size="100%,52px"></dc-import></div>
+
+</div></sc-if>
+<sc-if value="{{ talking }}" hint-placeholder-val="{{ true }}">
+<div style="flex:none;max-height:360px;margin:0 16px;background:#fff;border:1px solid #dde2ea;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow:auto"><div style="font-size:13px;color:#56627a;font-weight:700">Now</div>
+<div><div style="font-size:13px;color:#56627a">Word</div><div style="font-size:24px;font-weight:700">{{ latest.word }}</div></div>
+<div><div style="font-size:13px;color:#56627a">Translation</div><div style="font-size:24px;font-weight:700">{{ latest.translation }}</div></div>
+<div><div style="font-size:13px;color:#56627a">Explanation</div><div style="font-size:15px;line-height:1.5;white-space:pre-line">{{ latest.explanation }}</div></div></div>
+<div style="flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column-reverse;padding:8px 16px"><div style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ thread }}" as="m" hint-placeholder-count="3">
+<sc-if value="{{ m.asked }}" hint-placeholder-val="{{ true }}"><div style="align-self:flex-end;max-width:85%;background:#3b36c9;color:#fff;border-radius:16px;padding:10px 14px;font-size:15px;line-height:1.4">{{ m.asked }}</div></sc-if>
+<button onClick="{{ m.look }}" aria-label="{{ m.label }}" style="flex:none;align-self:flex-start;width:230px;display:flex;flex-direction:column;gap:2px;background:#fff;border:1px solid #dde2ea;border-radius:16px;padding:8px 12px;text-align:left"><b style="font-size:14px">{{ m.word }} · {{ m.translation }}</b><span style="font-size:11px;line-height:1.4;color:#56627a;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">{{ m.explanation }}</span></button>
+</sc-for>
+<sc-if value="{{ waiting }}" hint-placeholder-val="{{ false }}"><div style="align-self:flex-end;max-width:85%;background:#3b36c9;color:#fff;border-radius:16px;padding:10px 14px;font-size:15px">{{ waiting }}</div><div role="status" style="align-self:flex-start;background:#fff;border:1px solid #dde2ea;border-radius:16px;padding:10px 14px;font-size:15px;color:#56627a">Changing the card…</div></sc-if>
+<sc-if value="{{ noMessages }}" hint-placeholder-val="{{ false }}"><div style="text-align:center;font-size:14px;color:#56627a">Say what should change. Each message uses your AI budget.</div></sc-if>
+</div></div>
+<sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}"><div style="position:relative;height:0;z-index:3"><div role="status" style="position:absolute;bottom:10px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#14213d;color:#fff;border-radius:999px;padding:10px 18px;font-size:14px">Current card</div></div></sc-if>
+<div style="padding:10px 16px 24px;border-top:1px solid #e3e7ee;display:flex;flex-direction:column;gap:8px">
+<dc-import name="Field" label="What should change?" hide-label="{{ true }}" type="textarea" rows="2" max="500" value="{{ message }}" on-change="{{ setMessage }}" placeholder="What should change?" hint-size="100%,70px"></dc-import>
+<div style="display:flex;gap:8px"><div style="flex:1"><dc-import name="Button" label="Use this card" kind="secondary" on-press="{{ useCard }}" hint-size="100%,52px"></dc-import></div>
+<div style="flex:1"><dc-import name="Button" label="Send" on-press="{{ send_message }}" disabled="{{ noMessage }}" hint-size="100%,52px"></dc-import></div></div>
+</div></sc-if></sc-if>
 <sc-if value="{{ isCards }}" hint-placeholder-val="{{ false }}">
 <dc-import name="ScreenHeader" title="{{ deck }}" back-label="Back to decks" on-back="{{ home }}" on-menu="{{ openMenu }}" hint-size="100%,64px"></dc-import>
 <div style="padding:4px 16px 12px;display:flex;flex-direction:column;gap:12px">
@@ -280,7 +316,7 @@ class Component extends DCLogic {
 renderVals() {
 const s = this.state || {};
 const start = this.props.start || 'home';
-const alias = { answer: 'study', limit: 'add', wordProblem: 'add', manual: 'preview', studyDone: 'study', nothingDue: 'cards', empty: 'home', loginError: 'login', suspended: 'login', loggedOut: 'login', nameTaken: 'invite', mismatch: 'reset', wrongCurrent: 'account', deckExists: 'new', emptyFields: 'preview', micBlocked: 'add', nothingHeard: 'add', aiSilent: 'add', failed: 'card', badFile: 'adminPrompt', newSubdeck: 'new', deleteParent: 'cards', subdecksOpen: 'home' };
+const alias = { answer: 'study', limit: 'add', wordProblem: 'add', manual: 'preview', studyDone: 'study', nothingDue: 'cards', empty: 'home', loginError: 'login', suspended: 'login', loggedOut: 'login', nameTaken: 'invite', chatStart: 'chat', chatOlder: 'chat', mismatch: 'reset', wrongCurrent: 'account', deckExists: 'new', emptyFields: 'preview', micBlocked: 'add', nothingHeard: 'add', aiSilent: 'add', failed: 'card', badFile: 'adminPrompt', newSubdeck: 'new', deleteParent: 'cards', subdecksOpen: 'home' };
 // Every error message, by example screen.
 const errors = {
 loginError: 'Wrong username or password.',
@@ -436,8 +472,7 @@ toDeck: go('cards'),
 cardNow: { word: draft.word, translation: draft.translation, explanation: draft.explanation }, cardSaved: (({ word, translation, explanation }) => ({ word, translation, explanation }))(notes.find((n) => n.id === draft.id) || draft),
 cardWord: draft.word, cardTranslation: draft.translation, cardExplanation: draft.explanation,
 setCardWord: set('word'), setCardTranslation: set('translation'), setCardExplanation: set('explanation'),
-regenCard: () => this.setState({ popup: 'regen', hint: '' }),
-hint: s.hint || '', setHint: (e) => this.setState({ hint: e.target.value }),
+regenCard: () => openChat(),
 saveCard: go('cards', { notes: notes.map((n) => (n.id === draft.id ? draft : n)) }),
 deleteCard: () => this.setState({ popup: 'delete' }),
 parent, hasParent: !!parent, noParent: !parent, setParent: (e) => this.setState({ parent: e.target.value }), parentLanguages: ({ English: 'English', German: 'German' }[parent] || 'Turkish') + ' from Italian',
@@ -450,10 +485,7 @@ close: () => this.setState({ popup: null, menu: false }),
 noDecks: screen === 'home' && (start === 'empty' || (!!gone.Turkish && !!gone.English && !!gone.German)),
 popLimit: popupNow === 'limit', popWord: popupNow === 'word', popNothing: popupNow === 'nothing',
 recording: !!s.recording, notRecording: !s.recording, isFeedbackList: screen === 'adminFeedback', openFeedbackList: go('adminFeedback'),
-popRegen: s.popup === 'regen', popBusy: s.popup === 'busy', popResult: s.popup === 'result', popDelete: s.popup === 'delete', popRename: s.popup === 'rename', popDeleteDeck: s.popup === 'deleteDeck',
-newWord: screen === 'preview' ? (s.word === undefined ? 'kitap' : s.word) : draft.word, newTranslation: screen === 'preview' ? (s.translation === undefined ? 'libro' : s.translation) : draft.translation, newExplanation: fresh,
-runRegen: () => { this.setState({ popup: 'busy' }); setTimeout(() => { if (this.state.popup === 'busy') this.setState({ popup: 'result' }); }, 900); },
-replace: () => { if (screen === 'preview') { this.setState({ popup: null, explanation: fresh }); return; } const next = Object.assign({}, draft, { explanation: fresh }); this.setState({ popup: null, draft: next, notes: notes.map((n) => (n.id === next.id ? next : n)) }); },
+popDelete: s.popup === 'delete', popRename: s.popup === 'rename', popDeleteDeck: s.popup === 'deleteDeck',
 confirmDelete: go('cards', { notes: notes.filter((n) => n.id !== draft.id) }),
 askRename: () => this.setState({ menu: false, popup: 'rename', rename: nameOf(s.deck || 'Turkish') }),
 renameText: s.rename || '', setRename: (e) => this.setState({ rename: e.target.value }),
@@ -485,9 +517,24 @@ answered, hidden: !answered,
 save: go('add', { saved: true, added: true }),
 editing, reading: !editing, editLabel: editing ? 'Done editing' : 'Edit',
 toggleEdit: () => this.setState({ editing: !editing }),
-regenLabel: s.busy ? 'Regenerating…' : 'Regenerate',
-regen: () => this.setState({ popup: 'regen', hint: '' })
+regen: () => openChat()
 });
+// The chat about one card: the card as it is now, and how it was before each message.
+const chatting = screen === 'chat';
+const onCheck = (chatting ? s.chatFrom : screen) === 'preview';
+const current = onCheck ? { word: s.word === undefined ? 'kitap' : s.word, translation: s.translation === undefined ? 'libro' : s.translation, explanation: s.explanation === undefined ? ex : s.explanation } : { word: draft.word, translation: draft.translation, explanation: draft.explanation || ex };
+const simple = 'Masa-da-ki kitab-ı gör-dü-n mü?\nHai visto il libro sul tavolo?\n“Sul tavolo” è masa-da-ki. -ı dice quale libro. gör-dü-n = hai visto. mü fa la domanda.';
+const demo = [{ asked: '', explanation: ex }, { asked: 'Explain the grammar more simply', explanation: simple }, { asked: 'Another example', explanation: fresh }].map((d) => Object.assign({ word: 'kitap', translation: 'libro' }, d));
+const history = s.history || (start === 'chatStart' ? demo.slice(0, 1) : start.startsWith('chat') ? demo : [Object.assign({ asked: '' }, current)]);
+const look = s.look !== undefined ? s.look : start === 'chatOlder' ? 0 : null;
+const plain = (c) => [c.word, c.translation, c.explanation].join('|');
+// A card edited by hand since the chat was left joins the history.
+const openChat = () => { const kept = s.history; const edited = kept && plain(current) !== s.cardLeft; const next = !kept ? [Object.assign({ asked: '' }, current)] : edited ? kept.concat([Object.assign({ asked: '' }, current)]) : kept; this.setState({ screen: 'chat', chatFrom: screen, history: next, look: null, message: '' }); };
+const latest = history[history.length - 1];
+const useCard = () => { const put = { word: latest.word, translation: latest.translation, explanation: latest.explanation }; if (onCheck) { this.setState(Object.assign({ screen: 'preview', history, cardLeft: plain(put) }, put)); return; } const next = Object.assign({}, draft, put); this.setState({ screen: 'card', history, cardLeft: plain(put), draft: next, notes: notes.map((n) => (n.id === next.id ? next : n)) }); };
+const sendMessage = () => { const asked = (s.message || '').trim(); if (!asked || s.waiting) return; this.setState({ waiting: asked, message: '', history }); setTimeout(() => { const explanation = /example/i.test(asked) ? fresh : simple; this.setState({ waiting: '', history: history.concat([{ asked, word: latest.word, translation: latest.translation, explanation }]) }); }, 900); };
+const older = look === null ? latest : history[look];
+Object.assign(v, { isChat: chatting, comparing: look !== null, talking: look === null, latest, older, olderTag: look !== null && history[look].asked ? 'After “' + history[look].asked + '”' : 'The starting card', thread: history.map((x, i) => ({ asked: x.asked, word: x.word, translation: x.translation, explanation: x.explanation, label: i === history.length - 1 ? 'The card now' : 'Look at this earlier card', look: () => { if (i < history.length - 1) { this.setState({ history, look: i, toast: false }); return; } if (this.closeToast) this.closeToast(); this.setState({ history, toast: true }); const close = () => { clearTimeout(timer); if (typeof document !== 'undefined') document.removeEventListener('click', close, true); this.closeToast = null; this.setState({ toast: false }); }; const timer = setTimeout(close, 1000); this.closeToast = close; if (typeof document !== 'undefined') setTimeout(() => { if (this.closeToast === close) document.addEventListener('click', close, true); }, 0); } })), askRewind: () => this.setState({ history, look, popup: 'rewind' }), toast: !!s.toast, noMessages: history.length === 1 && !s.waiting, closeOlder: () => this.setState({ look: null }), revert: () => this.setState({ history: history.slice(0, look + 1), look: null, popup: null }), useCard, waiting: s.waiting || '', message: s.message || '', setMessage: (e) => this.setState({ message: e.target.value }), noMessage: !(s.message || '').trim() || !!s.waiting, send_message: sendMessage, chatBack: () => this.setState({ screen: s.chatFrom || 'card', history, look: null, cardLeft: s.cardLeft || plain(current) }) });
 const expanded = s.expanded === undefined ? start === 'subdecksOpen' : s.expanded;
 const inside = (name, counts, level) => [name, ...counts, go('cards', { deck: name, query: '' }), go('add', { deck: name, text: '' }), v.hasTurkish && !gone[name] && expanded, level];
 v.decks = [['Turkish', v.newCount, 3, 24, v.openTurkish, v.addTurkish, v.hasTurkish], inside('Verbs', [3, 1, 10], 1), inside('Food', [2, 0, 6], 1), ['English', 12, 0, 41, v.openEnglish, v.addEnglish, v.hasEnglish], ['German', 5, 1, 8, v.openGerman, v.addGerman, v.hasGerman]]
@@ -499,9 +546,7 @@ const info = (title, text, rows) => ({ title, text, rows, confirmLabel: 'OK', on
 const ask = (title, text, confirmLabel, onConfirm, more) => Object.assign({ title, text, confirmLabel, onConfirm }, cancel, more);
 const password = (label) => ({ label, type: 'password', initial: error ? 'secret12' : '' });
 const dialogs = {
-regen: ask('Regenerate this card?', 'This uses your AI budget. Your card stays as it is until you confirm the new one.', 'Regenerate', v.runRegen, { fields: [{ label: 'Hints (optional)', type: 'textarea', value: v.hint, onChange: v.setHint, placeholder: 'For example: use a simpler sentence' }] }),
-busy: Object.assign({ title: 'Regenerating…' }, cancel),
-result: { title: 'Replace your card?', headline: v.newWord, sub: v.newTranslation, text: v.newExplanation, cancelLabel: 'Keep old', onCancel: v.close, confirmLabel: 'Replace', onConfirm: v.replace },
+rewind: ask('Rewind to this card?', 'It replaces the current card, and the chat goes back to this point. Later messages are deleted.', 'Rewind', v.revert),
 delete: ask('Delete this card?', 'Both directions are deleted.', 'Delete', v.confirmDelete, { danger: true }),
 rename: ask('Rename deck', '', 'Rename', v.doRename, { fields: [{ label: 'Deck name', hideLabel: true, value: v.renameText, onChange: v.setRename }] }),
 deleteDeck: ask('Delete ' + v.deck + '?', deckKey === 'Turkish' ? 'The decks inside it (' + ['Verbs', 'Food'].filter((n) => !gone[n]).map(nameOf).join(', ') + ') and all their cards are deleted too.' : 'The deck and all its cards are deleted.', 'Delete', v.doDeleteDeck, { danger: true }),
