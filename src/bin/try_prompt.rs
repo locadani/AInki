@@ -135,6 +135,8 @@ async fn run(args: Args) -> Result<(), Box<dyn Error>> {
     let learning_language = name_of(&languages, &args.learning)?;
     let starting_language = name_of(&languages, &args.starting)?;
 
+    let language_instructions = prompts::instructions(&pool, &args.learning).await?;
+
     let schema = prompts::card_schema();
     let (mut total, mut unanswered) = (0, 0);
     for (input, target) in requests(&words) {
@@ -146,6 +148,7 @@ async fn run(args: Args) -> Result<(), Box<dyn Error>> {
             detail: "normal",
             input,
             target,
+            language_instructions: &language_instructions,
             ..Values::default()
         };
         let prompt = prompts::fill(&template, &values);

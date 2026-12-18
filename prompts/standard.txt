@@ -18,9 +18,7 @@ Explanation: three parts, each on its own line.
 3. A short grammar note in {{starting_language}}: how the sentence works, the endings and particles used, and the meaning of the word's parts when not obvious. If the word in the sentence is conjugated or inflected, name that form.
 Plain text, no bullet points, no formatting marks. About 20 seconds of reading unless the settings below ask otherwise.
 
-WHEN LEARNING GERMAN
-Nouns: give the article and the plural in the explanation.
-Verbs: call a verb irregular only if its stem changes, and then give its irregular forms. Show whether the verb is separable in the explanation. Also give the preposition the verb needs (nach, zu, bis, ...) and whether it takes Dativ or Akkusativ. If it needs no preposition, give the case of its object.
+{{language_instructions}}
 
 Example (German explained in Italian)
 Word: Feierabend
