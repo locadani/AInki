@@ -110,6 +110,13 @@ test('the invitations are listed, filtered and extended', async ({ page, browser
 	await expect(page.getByText(/^Works once\. Expires on /)).toBeVisible();
 	const token = (await page.locator('.url').innerText()).split('/').pop();
 
+	// The welcome screen wraps such a name too, with nothing off to the side.
+	const { context, page: guest } = await another(browser);
+	await guest.goto(`/invite/${token}`);
+	await expect(heading(guest, `Welcome, ${long}`)).toBeVisible();
+	expect(await guest.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+	await context.close();
+
 	const items = page.getByRole('listitem');
 	const accepted = items.filter({ hasText: `Accepted by ${username}` });
 	await expect(items.filter({ hasText: 'Pending' }).first()).toContainText('Expires on');
