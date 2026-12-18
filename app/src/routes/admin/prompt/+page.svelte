@@ -1,4 +1,4 @@
-<!-- Admin: the fixed part of the AI prompt, to read, download and replace. -->
+<!-- Admin: the fixed part of the AI prompt, to edit here, download and replace. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -6,20 +6,34 @@
 	import Button from '#lib/components/Button.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Failed from '#lib/components/Failed.svelte';
+	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import SaveButton from '#lib/components/SaveButton.svelte';
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import { errorText, t } from '#lib/i18n/index.ts';
 
+	/** The prompt in use, once the server has said it. */
 	let prompt = $state<string>();
+	/** It as it is being edited. */
+	let text = $state('');
+	/** While a new one is on its way. */
+	let sending = $state(false);
 	let failed = $state(false);
 	let asking = $state(false);
 	let failure = $state('');
 	let note = $state('');
 	let chooser = $state<HTMLInputElement>();
+	/** Whether what was sent last is a file, not the text on screen. */
+	let uploaded = $state(false);
+
+	async function load() {
+		prompt = await apiText('/api/admin/prompt');
+		text = prompt;
+	}
 
 	onMount(async () => {
 		try {
-			prompt = await apiText('/api/admin/prompt');
+			await load();
 		} catch {
 			failed = true;
 		}
@@ -51,29 +65,46 @@
 		chooser.click();
 	}
 
-	let uploading = false;
-	// The server's own limit: a larger file is refused here, unsent.
+	// The server's own limit: a larger file or text is refused here, unsent.
 	const MAX_BYTES = 65_536;
 
-	async function upload() {
-		const file = chooser?.files?.[0];
-		if (!file || uploading) return;
-		if (file.size > MAX_BYTES) {
-			note = '';
+	/** Puts `body` in the place of the prompt; `done` is said when it is there. */
+	async function replace(body: Blob, done: string) {
+		if (sending) return;
+		note = '';
+		failure = '';
+		if (body.size > MAX_BYTES) {
 			failure = 'bad_prompt_file';
 			return;
 		}
-		uploading = true;
+		sending = true;
 		try {
-			await api('PUT', '/api/admin/prompt', file);
-			prompt = await apiText('/api/admin/prompt');
-			note = t('prompt_uploaded');
+			await api('PUT', '/api/admin/prompt', body);
+			await load();
+			note = done;
 		} catch (caught) {
 			failure = caught instanceof ApiError ? caught.code : 'failed';
 		} finally {
-			uploading = false;
+			sending = false;
 		}
 	}
+
+	function upload() {
+		const file = chooser?.files?.[0];
+		if (!file) return;
+		uploaded = true;
+		replace(file, t('prompt_uploaded'));
+	}
+
+	function save() {
+		uploaded = false;
+		replace(new Blob([text]), t('prompt_saved'));
+	}
+
+	/** The server's refusal speaks of a file, which a text typed here is not. */
+	const refusal = $derived(
+		failure === 'bad_prompt_file' && !uploaded ? t('prompt_refused') : errorText(failure)
+	);
 </script>
 
 <ScreenHeader
@@ -87,15 +118,19 @@
 {:else if prompt !== undefined}
 	<div class="body">
 		<p>{t('prompt_text')}</p>
-		<!-- A long text that scrolls must be reachable with the keyboard. -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div class="current" role="region" aria-label={t('current_prompt')} tabindex="0">
-			{prompt}
-		</div>
+		<Field
+			label={t('current_prompt')}
+			hideLabel
+			type="textarea"
+			rows={18}
+			readonly={sending}
+			bind:value={text}
+		/>
+		<SaveButton current={text} saved={prompt} busy={sending} onsave={save} />
+		{#if failure}<Notice kind="error" text={refusal} />{/if}
+		{#if note && text === prompt}<Notice text={note} />{/if}
 		<Button label={t('download_prompt')} kind="secondary" onpress={download} />
-		{#if failure}<Notice kind="error" text={errorText(failure)} />{/if}
 		<Button label={t('upload_prompt')} onpress={ask} />
-		{#if note}<Notice text={note} />{/if}
 	</div>
 {/if}
 
@@ -114,8 +149,6 @@
 
 <style>
 	.body {
-		flex: 1;
-		min-height: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -126,20 +159,5 @@
 		margin: 0;
 		font-size: 15px;
 		line-height: 1.5;
-	}
-
-	.current {
-		flex: 1;
-		min-height: 160px;
-		max-height: 50dvh;
-		overflow: auto;
-		padding: 14px 16px;
-		border: 1px solid #dde2ea;
-		border-radius: 16px;
-		background: #fff;
-		font-size: 14px;
-		line-height: 1.5;
-		white-space: pre-wrap;
-		overflow-wrap: break-word;
 	}
 </style>

@@ -358,8 +358,8 @@ test('the standard prompt is shown, replaced, and a bad file refused', async ({ 
 	await admin(page);
 	await button(page, 'Standard prompt').click();
 	await expect(heading(page, 'Standard prompt')).toBeVisible();
-	const region = page.getByRole('region', { name: 'Current prompt' });
-	await expect(region).toContainText('THE REQUEST');
+	const box = page.getByRole('textbox', { name: 'Current prompt' });
+	await expect(box).toHaveValue(/THE REQUEST/);
 
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
@@ -383,7 +383,7 @@ test('the standard prompt is shown, replaced, and a bad file refused', async ({ 
 		buffer: Buffer.from(`${readFileSync(saved, 'utf8')}\nAnd keep it short.\n`)
 	});
 	await expect(text(page, 'New prompt uploaded')).toBeVisible();
-	await expect(region).toContainText('And keep it short.');
+	await expect(box).toHaveValue(/And keep it short\./);
 
 	await button(page, 'Upload new prompt').click();
 	const bad = page.waitForEvent('filechooser');
@@ -397,7 +397,7 @@ test('the standard prompt is shown, replaced, and a bad file refused', async ({ 
 		buffer: Buffer.from([0x00, 0x01, 0x02])
 	});
 	await expect(alert(page)).toHaveText("This file can't be used.");
-	await expect(region).toContainText('And keep it short.');
+	await expect(box).toHaveValue(/And keep it short\./);
 
 	// Too big: refused in the browser, nothing is sent.
 	const sent: string[] = [];
@@ -416,7 +416,35 @@ test('the standard prompt is shown, replaced, and a bad file refused', async ({ 
 	});
 	await expect(alert(page)).toHaveText("This file can't be used.");
 	expect(sent).toEqual([]);
-	await expect(region).toContainText('And keep it short.');
+	await expect(box).toHaveValue(/And keep it short\./);
+});
+
+test('the standard prompt is edited on the screen and saved', async ({ page }) => {
+	await admin(page);
+	await button(page, 'Standard prompt').click();
+	const box = page.getByRole('textbox', { name: 'Current prompt' });
+	await expect(box).toHaveValue(/THE REQUEST/);
+	const standard = await box.inputValue();
+	await expect(button(page, 'Save')).toBeDisabled();
+
+	// Added to the standard one: the other tests need its placeholders.
+	await box.fill(`${standard}\nAnswer kindly.\n`);
+	await button(page, 'Save').click();
+	await expect(text(page, 'Prompt saved')).toBeVisible();
+	await expect(button(page, 'Save')).toBeDisabled();
+	await page.reload();
+	await expect(box).toHaveValue(/Answer kindly\./);
+
+	await box.fill('  ');
+	await button(page, 'Save').click();
+	await expect(alert(page)).toHaveText("This prompt can't be saved. It needs some text, up to 64 KB.");
+	await expect(box).toHaveValue('  ');
+	await page.reload();
+	await expect(box).toHaveValue(/Answer kindly\./);
+
+	await box.fill(standard);
+	await button(page, 'Save').click();
+	await expect(text(page, 'Prompt saved')).toBeVisible();
 });
 
 test('feedback is sent from the account screen and read by the admin', async ({
