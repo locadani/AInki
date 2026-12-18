@@ -27,6 +27,7 @@
 	}
 
 	h1 {
+		overflow-wrap: anywhere;
 		margin: 0;
 		font-size: 30px;
 	}

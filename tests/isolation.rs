@@ -201,7 +201,7 @@ fn admin_routes(someone: &str) -> Vec<(Method, String, Option<Value>)> {
         (
             Method::POST,
             "/api/admin/invites".into(),
-            Some(json!({"days": 1})),
+            Some(json!({"name": "Anna", "days": 1})),
         ),
         (
             Method::GET,

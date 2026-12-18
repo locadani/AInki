@@ -19,19 +19,27 @@
 	/** One invitation in the list: what `GET /api/admin/invites` answers. */
 	interface Listed {
 		id: string;
+		name: string | null;
 		expires_at: string;
 		accepted_by: string | null;
 		status: 'pending' | 'expired' | 'accepted';
 	}
 
 	const statuses = ['all', 'pending', 'expired', 'accepted'];
+	/** No emojis or other symbols. The server checks the same. */
+	const nameCharacters = /^[\p{Alphabetic}\p{N}\s\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e’\u0300-\u036f]+$/u;
 
+	let name = $state('');
 	let days = $state('7');
 	let failure = $state('');
 	let invitation = $state<{ url: string; expires: Date }>();
 
 	const create = once(async () => {
 		failure = '';
+		if (!nameCharacters.test(name.trim())) {
+			failure = 'bad_invite_name';
+			return;
+		}
 		const count = /^\d+$/.test(days) ? Number(days) : 0;
 		if (count < 1 || count > 365) {
 			failure = 'bad_days';
@@ -39,6 +47,7 @@
 		}
 		try {
 			const made = await api<{ token: string; expires_at: string }>('POST', '/api/admin/invites', {
+				name,
 				days: count
 			});
 			invitation = {
@@ -73,7 +82,7 @@
 	onMount(load);
 
 	/** What the "Extend" popup holds, while it is open. */
-	let extending = $state<{ id: string; days: string; failure: string } | null>(null);
+	let extending = $state<{ invite: Listed; days: string; failure: string } | null>(null);
 
 	const extend = once(async () => {
 		const form = extending;
@@ -85,7 +94,7 @@
 			return;
 		}
 		try {
-			await api('POST', `/api/admin/invites/${form.id}/extend`, { days: count });
+			await api('POST', `/api/admin/invites/${form.invite.id}/extend`, { days: count });
 			// Not after "Cancel", which may have opened the popup anew.
 			if (extending === form) extending = null;
 			await load();
@@ -112,6 +121,10 @@
 		});
 	}
 
+	/** The line under the name. An expired or accepted one already says so. */
+	const stateOf = (one: Listed) =>
+		one.status === 'pending' ? `${t('invite_status.pending')} · ${detail(one)}` : detail(one);
+
 	const expiresOn = (date: Date) =>
 		date.toLocaleDateString(dateLocale(language.code), { day: 'numeric', month: 'long', year: 'numeric' });
 </script>
@@ -131,6 +144,7 @@
 		/>
 	{:else}
 		<p>{t('invite_text')}</p>
+		<Field label={t('invite_name')} bind:value={name} maxlength={40} />
 		<Field label={t('invite_days')} type="numeric" bind:value={days} />
 		{#if failure}<Notice kind="error" text={errorText(failure)} />{/if}
 		<Button label={t('create_invitation')} onpress={create} />
@@ -148,15 +162,20 @@
 			{#each invites as one (one.id)}
 				<li>
 					<div class="what">
-						<b class={one.status}>{t(`invite_status.${one.status}`)}</b>
-						<span>{detail(one)}</span>
+						{#if one.name}
+							<b>{one.name}</b>
+							<span class={one.status}>{stateOf(one)}</span>
+						{:else}
+							<b class={one.status}>{t(`invite_status.${one.status}`)}</b>
+							<span>{detail(one)}</span>
+						{/if}
 					</div>
 					{#if one.status !== 'accepted'}
 						<div class="act">
 							<Button
 								label={t('extend')}
 								kind="secondary"
-								onpress={() => (extending = { id: one.id, days: '7', failure: '' })}
+								onpress={() => (extending = { invite: one, days: '7', failure: '' })}
 							/>
 						</div>
 					{/if}
@@ -171,6 +190,8 @@
 {#if extending}
 	<Dialog
 		title={t('extend_title')}
+		headline={extending.invite.name ?? t(`invite_status.${extending.invite.status}`)}
+		sub={extending.invite.name ? stateOf(extending.invite) : detail(extending.invite)}
 		text={t('extend_text')}
 		error={extending.failure ? errorText(extending.failure) : undefined}
 		cancelLabel={t('cancel')}
@@ -222,6 +243,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
 	.what span {
@@ -234,7 +257,8 @@
 		width: 110px;
 	}
 
-	.expired {
+	.expired,
+	.what span.expired {
 		color: var(--danger);
 	}
 

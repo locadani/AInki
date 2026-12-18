@@ -22,6 +22,8 @@ impl LinkKind {
     }
 }
 
+const MAX_NAME_CHARS: usize = 40;
+
 /// What someone accepting an invitation chooses, and what their phone says.
 #[derive(Deserialize)]
 pub struct NewAccount {
@@ -54,14 +56,46 @@ pub async fn create(
         }
         _ => return Err(Error::Invalid),
     }
+    insert(pool, kind, user_id, None, days).await
+}
+
+/// Letters, digits, spaces and punctuation: no emojis or other symbols. The
+/// invitation screen checks the same.
+fn fits_a_name(c: char) -> bool {
+    c.is_alphanumeric()
+        || c.is_whitespace()
+        || c.is_ascii_punctuation()
+        || c == '’'
+        // Accents typed as marks of their own.
+        || ('\u{300}'..='\u{36f}').contains(&c)
+}
+
+/// An invitation for the person called `name` (1 to 40 characters, no emojis).
+pub async fn create_invite(pool: &PgPool, name: &str, expires_in_days: i64) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME_CHARS || !name.chars().all(fits_a_name) {
+        return Err(Error::Invalid);
+    }
+    let days = i32::try_from(expires_in_days).map_err(|_| Error::Invalid)?;
+    insert(pool, LinkKind::Invite, None, Some(name), days).await
+}
+
+async fn insert(
+    pool: &PgPool,
+    kind: LinkKind,
+    user_id: Option<Uuid>,
+    name: Option<&str>,
+    days: i32,
+) -> Result<String> {
     let token = token::new();
     sqlx::query(
-        "insert into links (token_hash, kind, user_id, expires_at)
-         values ($1, $2, $3, now() + make_interval(days => $4))",
+        "insert into links (token_hash, kind, user_id, name, expires_at)
+         values ($1, $2, $3, $4, now() + make_interval(days => $5))",
     )
     .bind(token::digest(&token))
     .bind(kind.as_str())
     .bind(user_id)
+    .bind(name)
     .bind(days)
     .execute(pool)
     .await?;
@@ -80,18 +114,18 @@ pub(super) async fn drop_resets(db: impl PgExecutor<'_>, user_id: Uuid) -> Resul
     Ok(())
 }
 
-/// What a link is for, if it still works.
-pub async fn kind_of(pool: &PgPool, token: &str) -> Result<LinkKind> {
-    let kind: Option<String> = sqlx::query_scalar(
-        "select kind from links
+/// What a link is for, and whom an invitation names, if it still works.
+pub async fn live_link(pool: &PgPool, token: &str) -> Result<(LinkKind, Option<String>)> {
+    let found: Option<(String, Option<String>)> = sqlx::query_as(
+        "select kind, name from links
          where token_hash = $1 and used_at is null and expires_at > now()",
     )
     .bind(token::digest(token))
     .fetch_optional(pool)
     .await?;
-    match kind.as_deref() {
-        Some("invite") => Ok(LinkKind::Invite),
-        Some("reset") => Ok(LinkKind::Reset),
+    match found {
+        Some((kind, name)) if kind == "invite" => Ok((LinkKind::Invite, name)),
+        Some((kind, name)) if kind == "reset" => Ok((LinkKind::Reset, name)),
         _ => Err(Error::DeadLink),
     }
 }

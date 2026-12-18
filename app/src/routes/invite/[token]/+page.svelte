@@ -44,8 +44,8 @@
 </script>
 
 <LinkGate kind="invite" {token}>
-	{#snippet children(refused)}
-		<FormScreen title={t('invite_title')}>
+	{#snippet children(refused, name)}
+		<FormScreen title={name ? t('invite_welcome', { name }) : t('invite_title')}>
 			<p>{t('invite_intro')}</p>
 			<Field label={t('username')} bind:value={username} autocomplete="username" maxlength={40} />
 			<Field

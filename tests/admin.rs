@@ -37,7 +37,9 @@ fn row<'a>(list: &'a Value, username: &str) -> &'a Value {
 #[sqlx::test]
 async fn an_invite_lasts_the_days_asked_for(pool: PgPool) {
     let (mut boss, _) = make_admin(&pool).await;
-    let (status, made) = boss.post("/api/admin/invites", json!({"days": 3})).await;
+    let (status, made) = boss
+        .post("/api/admin/invites", json!({"name": "Anna", "days": 3}))
+        .await;
     assert_eq!(status, 200, "{made}");
     let expires: DateTime<Utc> = made["expires_at"].as_str().unwrap().parse().unwrap();
     let days = (expires - Utc::now()).num_hours();
@@ -47,7 +49,9 @@ async fn an_invite_lasts_the_days_asked_for(pool: PgPool) {
     assert_eq!(Client::new(pool.clone()).get(&path).await.0, 200);
 
     for days in [0, -1, 366, 100_000_000_000_i64] {
-        let answer = boss.post("/api/admin/invites", json!({"days": days})).await;
+        let answer = boss
+            .post("/api/admin/invites", json!({"name": "Anna", "days": days}))
+            .await;
         assert_eq!(
             answer,
             (
@@ -58,7 +62,7 @@ async fn an_invite_lasts_the_days_asked_for(pool: PgPool) {
     }
     for days in [1, 365] {
         assert_eq!(
-            boss.post("/api/admin/invites", json!({"days": days}))
+            boss.post("/api/admin/invites", json!({"name": "Anna", "days": days}))
                 .await
                 .0,
             200
@@ -67,11 +71,69 @@ async fn an_invite_lasts_the_days_asked_for(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn an_invitation_needs_a_name(pool: PgPool) {
+    let (mut boss, _) = make_admin(&pool).await;
+    for name in ["", "   ", &"a".repeat(41)] {
+        let body = json!({"name": name, "days": 1});
+        assert_eq!(
+            boss.post("/api/admin/invites", body).await.0,
+            400,
+            "{name:?}"
+        );
+    }
+    let body = json!({"name": "ş".repeat(40), "days": 1});
+    assert_eq!(boss.post("/api/admin/invites", body).await.0, 200);
+
+    // No emojis, whichever kind. Accents and punctuation are fine.
+    for name in ["Anna 😀", "Anna ❤️", "Anna ✨", "🇮🇹", "1️⃣"] {
+        let body = json!({"name": name, "days": 1});
+        assert_eq!(
+            boss.post("/api/admin/invites", body).await.0,
+            400,
+            "{name:?}"
+        );
+    }
+    let body = json!({"name": "Zoe\u{308} O’Neil-D'Àngelo Jr. (2)", "days": 1});
+    assert_eq!(boss.post("/api/admin/invites", body).await.0, 200);
+}
+
+#[sqlx::test]
+async fn an_invitation_carries_its_name(pool: PgPool) {
+    let (mut boss, _) = make_admin(&pool).await;
+    let body = json!({"name": "  Anna {date} ", "days": 1});
+    let (_, made) = boss.post("/api/admin/invites", body).await;
+    let list = boss.get("/api/admin/invites").await.1;
+    assert_eq!(list[0]["name"], "Anna {date}");
+
+    let path = format!("/api/links/{}", made["token"].as_str().unwrap());
+    assert_eq!(
+        Client::new(pool.clone()).get(&path).await.1,
+        json!({"kind": "invite", "name": "Anna {date}"})
+    );
+
+    // A dead link tells nobody whom it was for.
+    sqlx::query("update links set expires_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        Client::new(pool.clone()).get(&path).await.1,
+        json!({"error": "dead_link"})
+    );
+}
+
+#[sqlx::test]
 async fn the_invitations_are_listed_by_status_and_extended(pool: PgPool) {
     let (mut boss, _) = make_admin(&pool).await;
-    let (_, waiting) = boss.post("/api/admin/invites", json!({"days": 3})).await;
-    let (_, old) = boss.post("/api/admin/invites", json!({"days": 3})).await;
-    let (_, taken) = boss.post("/api/admin/invites", json!({"days": 3})).await;
+    let (_, waiting) = boss
+        .post("/api/admin/invites", json!({"name": "Anna", "days": 3}))
+        .await;
+    let (_, old) = boss
+        .post("/api/admin/invites", json!({"name": "Anna", "days": 3}))
+        .await;
+    let (_, taken) = boss
+        .post("/api/admin/invites", json!({"name": "Anna", "days": 3}))
+        .await;
 
     let account = links::NewAccount {
         username: "carla".to_string(),
@@ -733,7 +795,9 @@ async fn core_functions_refuse_whoever_is_not_the_admin(pool: PgPool) {
     let (_, bea) = user(&pool, "bea").await;
     let day = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
     let nope = |error: anki::core::Error| matches!(error, anki::core::Error::NotFound);
-    assert!(nope(admin::invite(&pool, anna, 1).await.unwrap_err()));
+    assert!(nope(
+        admin::invite(&pool, anna, "Anna", 1).await.unwrap_err()
+    ));
     assert!(nope(admin::invites(&pool, anna, None).await.unwrap_err()));
     assert!(nope(
         admin::extend_invite(&pool, anna, &"0".repeat(64), 1)
@@ -778,7 +842,7 @@ async fn core_functions_refuse_whoever_is_not_the_admin(pool: PgPool) {
         anki::core::feedback::list(&pool, anna).await.unwrap_err()
     ));
     assert!(nope(
-        admin::invite(&pool, Uuid::from_u128(0x5eed), 1)
+        admin::invite(&pool, Uuid::from_u128(0x5eed), "Anna", 1)
             .await
             .unwrap_err()
     ));

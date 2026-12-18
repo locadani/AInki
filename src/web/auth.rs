@@ -69,8 +69,12 @@ async fn link(
     State(state): State<AppState>,
     Path(token): Path<String>,
 ) -> Result<axum::Json<Value>, ApiError> {
-    let kind = links::kind_of(&state.pool, &token).await?;
-    Ok(axum::Json(json!({ "kind": kind })))
+    let (kind, name) = links::live_link(&state.pool, &token).await?;
+    let mut answer = json!({ "kind": kind });
+    if let Some(name) = name {
+        answer["name"] = name.into();
+    }
+    Ok(axum::Json(answer))
 }
 
 /// Accepting an invitation logs in: the screen leads straight to the app.
