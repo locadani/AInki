@@ -27,6 +27,18 @@ const inDialog = (page: Page, title: string, name: string) =>
 	dialog(page, title).getByRole('button', { name, exact: true });
 const text = (page: Page, value: string) => page.getByText(value, { exact: true });
 
+const CHAT = 'Change this card';
+const box = (page: Page) => field(page, 'What should change?');
+/** A card of the chat, small: its name starts with the word and the translation. */
+const miniature = (page: Page, translation: string) =>
+	page.getByRole('button', { name: new RegExp(`^\\S+ · ${translation}( |$)`) });
+
+/** Sends `message` in the open chat. */
+async function ask(page: Page, message: string) {
+	await box(page).fill(message);
+	await button(page, 'Send').click();
+}
+
 /** A new account with the deck "Turkish", on its add screen. */
 async function adding(page: Page): Promise<string> {
 	const username = await join(page);
@@ -288,7 +300,7 @@ test('a loading view is shown while the cards are made', async ({ page }) => {
 	expect(sent).toHaveLength(1);
 });
 
-test('a card is regenerated on the check screen', async ({ page }) => {
+test('a card is changed by chat on the check screen', async ({ page }) => {
 	const username = await checking(page);
 	await button(page, 'Edit').click();
 	await field(page, 'Translation').fill('dimora');
@@ -296,35 +308,32 @@ test('a card is regenerated on the check screen', async ({ page }) => {
 
 	const { sent } = await watch(page, REGENERATE_URL);
 	await button(page, 'Regenerate').click();
-	await expect(dialog(page, 'Regenerate this card?')).toContainText(
-		'This uses your AI budget. Your card stays as it is until you confirm the new one.'
-	);
-	await expect(field(page, 'Hints (optional)')).toHaveAttribute(
-		'placeholder',
-		'For example: use a simpler sentence'
-	);
-	await expect(field(page, 'Hints (optional)')).toHaveAttribute('maxlength', '500');
-	await inDialog(page, 'Regenerate this card?', 'Cancel').click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(heading(page, CHAT)).toBeVisible();
+	await expect(text(page, 'Say what should change. Each message uses your AI budget.')).toBeVisible();
+	await expect(box(page)).toHaveAttribute('maxlength', '500');
+	await expect(button(page, 'Send')).toBeDisabled();
+	await button(page, 'Back').click();
+	await expect(text(page, 'dimora')).toBeVisible();
 	expect(sent).toHaveLength(0);
 
 	await button(page, 'Regenerate').click();
-	await field(page, 'Hints (optional)').fill('shorter');
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	const result = dialog(page, 'Replace your card?');
-	await expect(result).toContainText('casa');
-	await expect(result).toContainText(EXPLANATION);
+	await ask(page, 'shorter');
+	await expect(miniature(page, 'casa')).toBeVisible();
+	await ask(page, 'simpler');
+	await expect(miniature(page, 'casa')).toHaveCount(2);
+	const card = { word: 'ev', explanation: EXPLANATION };
 	expect(sent).toEqual([
-		{ word: 'ev', translation: 'dimora', explanation: EXPLANATION, hints: 'shorter' }
+		{ ...card, translation: 'dimora', hints: 'shorter', earlier: [] },
+		{ ...card, translation: 'casa', hints: 'simpler', earlier: ['shorter'] }
 	]);
-	await inDialog(page, 'Replace your card?', 'Keep old').click();
-	await expect(text(page, 'dimora')).toBeVisible();
 
+	// Left without taking it: the card is as it was, and the chat is kept.
+	await button(page, 'Back').click();
+	await expect(text(page, 'dimora')).toBeVisible();
 	await button(page, 'Regenerate').click();
-	await expect(field(page, 'Hints (optional)')).toHaveValue('');
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	await inDialog(page, 'Replace your card?', 'Replace').click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(miniature(page, 'casa')).toHaveCount(2);
+
+	await button(page, 'Use this card').click();
 	await expect(text(page, 'casa')).toBeVisible();
 	// The new version may have another example, so this is no longer said.
 	await expect(page.getByText(/^Word: ev,/)).toHaveCount(0);
@@ -335,61 +344,81 @@ test('a card is regenerated on the check screen', async ({ page }) => {
 	expect(stored(username)).toBe('ev/casa');
 });
 
-test('"Regenerate" tapped twice asks once, and a cancelled answer is dropped', async ({ page }) => {
+test('"Send" tapped twice asks once, and an answer to a chat that was left is dropped', async ({
+	page
+}) => {
 	await checking(page);
 	const { sent, release } = await watch(page, REGENERATE_URL, { held: true });
 	await button(page, 'Regenerate').click();
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').dblclick();
-	await expect(dialog(page, 'Regenerating…')).toBeVisible();
-	await inDialog(page, 'Regenerating…', 'Cancel').click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await box(page).fill('shorter');
+	await button(page, 'Send').dblclick();
+	await expect(page.getByRole('status')).toHaveText('Changing the card…');
+	await button(page, 'Back').click();
 
 	const answered = page.waitForResponse(REGENERATE_URL);
 	release();
 	await (await answered).finished();
 	await page.waitForTimeout(500);
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await button(page, 'Regenerate').click();
+	await expect(box(page)).toHaveValue('shorter');
+	await expect(page.getByRole('button', { name: /^ev · / })).toHaveCount(1);
 	expect(sent).toHaveLength(1);
 });
 
-test('a regeneration that fails keeps the hints', async ({ page }) => {
+test('a change that fails keeps the message', async ({ page }) => {
 	await checking(page);
 	await button(page, 'Regenerate').click();
-	await field(page, 'Hints (optional)').fill('__silent__');
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	await expect(dialog(page, 'Regenerate this card?').getByRole('alert')).toHaveText(SILENT);
-	await expect(field(page, 'Hints (optional)')).toHaveValue('__silent__');
+	await ask(page, '__silent__');
+	await expect(alert(page)).toHaveText(SILENT);
+	await expect(box(page)).toHaveValue('__silent__');
 
-	await field(page, 'Hints (optional)').fill('__problem__');
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
+	await ask(page, '__problem__');
 	await expect(dialog(page, 'Problem with the word')).toContainText('We could not work out “ev”.');
 	await inDialog(page, 'Problem with the word', 'OK').click();
-	await expect(field(page, 'Hints (optional)')).toHaveValue('__problem__');
+	await expect(box(page)).toHaveValue('__problem__');
 
 	await answer(page, REGENERATE_URL, 429, limit('day'));
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
+	await button(page, 'Send').click();
 	await inDialog(page, 'Daily AI limit reached', 'OK').click();
-	await expect(field(page, 'Hints (optional)')).toHaveValue('__problem__');
-	await inDialog(page, 'Regenerate this card?', 'Cancel').click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(box(page)).toHaveValue('__problem__');
 });
 
-test('a saved card is regenerated and saved only on "Replace"', async ({ page }) => {
+test('an earlier card is looked at beside the new one, and rewound to', async ({ page }) => {
+	await onCard(page);
+	await button(page, 'Regenerate with AI').click();
+	await ask(page, 'shorter');
+	await expect(miniature(page, 'casa')).toBeVisible();
+
+	await miniature(page, 'casa').click();
+	await expect(page.getByRole('status')).toHaveText('Current card');
+	await expect(page.getByRole('status')).toHaveCount(0);
+
+	await miniature(page, 'libro').click();
+	await expect(text(page, 'Now')).toBeVisible();
+	await expect(text(page, 'The starting card')).toBeVisible();
+	await button(page, 'Rewind').click();
+	await expect(dialog(page, 'Rewind to this card?')).toContainText('Later messages are deleted.');
+	await inDialog(page, 'Rewind to this card?', 'Rewind').click();
+	await expect(miniature(page, 'casa')).toHaveCount(0);
+	await expect(miniature(page, 'libro')).toHaveCount(1);
+});
+
+test('a saved card is changed only on "Use this card"', async ({ page }) => {
 	const username = await onCard(page);
 	let puts = 0;
 	page.on('request', (request) => (puts += Number(request.method() === 'PUT')));
 
 	await button(page, 'Regenerate with AI').click();
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	await inDialog(page, 'Replace your card?', 'Keep old').click();
+	await ask(page, 'shorter');
+	await expect(miniature(page, 'casa')).toBeVisible();
+	await button(page, 'Back').click();
 	await expect(field(page, 'Word')).toHaveValue('kitap');
 	await expect(button(page, 'Save')).toBeDisabled();
 	expect(puts).toBe(0);
 	expect(stored(username)).toBe('kitap/libro');
 
 	await button(page, 'Regenerate with AI').click();
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	await inDialog(page, 'Replace your card?', 'Replace').click();
+	await button(page, 'Use this card').click();
 	await expect(field(page, 'Word')).toHaveValue('ev');
 	await expect(field(page, 'Translation')).toHaveValue('casa');
 	await expect(heading(page, 'Edit card')).toBeVisible();
@@ -404,8 +433,9 @@ test('a replacement that cannot be saved stays on screen to save again', async (
 		route.request().method() === 'PUT' ? route.abort() : route.continue()
 	);
 	await button(page, 'Regenerate with AI').click();
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
-	await inDialog(page, 'Replace your card?', 'Replace').click();
+	await ask(page, 'shorter');
+	await expect(miniature(page, 'casa')).toBeVisible();
+	await button(page, 'Use this card').click();
 	await expect(alert(page)).toHaveText(FAILED);
 	await expect(field(page, 'Word')).toHaveValue('ev');
 
@@ -453,21 +483,21 @@ test('the card being checked outlives the session and a reload', async ({ page, 
 	await expect(field(page, 'Word')).toHaveValue('');
 });
 
-test('a change to a card and its hints outlive the session', async ({ page, context }) => {
+test('a change to a card and its chat outlive the session', async ({ page, context }) => {
 	const username = await onCard(page);
 	const address = page.url();
 	await field(page, 'Translation').fill('il libro');
 	await button(page, 'Regenerate with AI').click();
-	await field(page, 'Hints (optional)').fill('shorter');
+	await box(page).fill('shorter');
 	await context.clearCookies();
-	await inDialog(page, 'Regenerate this card?', 'Regenerate').click();
+	await button(page, 'Send').click();
 	await logInAgain(page, context, username);
 
 	await page.goto(address);
 	await expect(field(page, 'Translation')).toHaveValue('il libro');
 	await expect(button(page, 'Save')).toBeEnabled();
 	await button(page, 'Regenerate with AI').click();
-	await expect(field(page, 'Hints (optional)')).toHaveValue('shorter');
+	await expect(box(page)).toHaveValue('shorter');
 });
 
 test('what is left on purpose is not kept', async ({ page }) => {
