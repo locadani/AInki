@@ -37,13 +37,13 @@ pub struct Invite {
     pub expires_at: DateTime<Utc>,
 }
 
-/// A link for a new user, valid for `days` (1 to 365).
-pub async fn invite(pool: &PgPool, admin_id: Uuid, days: i64) -> Result<Invite> {
+/// A link for a new user called `name`, valid for `days` (1 to 365).
+pub async fn invite(pool: &PgPool, admin_id: Uuid, name: &str, days: i64) -> Result<Invite> {
     check_admin(pool, admin_id).await?;
     if !(MIN_INVITE_DAYS..=MAX_INVITE_DAYS).contains(&days) {
         return Err(Error::Invalid);
     }
-    let token = links::create(pool, LinkKind::Invite, None, days).await?;
+    let token = links::create_invite(pool, name, days).await?;
     let expires_at = sqlx::query_scalar("select expires_at from links where token_hash = $1")
         .bind(token::digest(&token))
         .fetch_one(pool)
@@ -57,6 +57,8 @@ pub async fn invite(pool: &PgPool, admin_id: Uuid, days: i64) -> Result<Invite> 
 pub struct InviteRow {
     /// Names the invitation to extend.
     pub id: String,
+    /// Whom it is for. Invitations made before names have none.
+    pub name: Option<String>,
     pub created_at: DateTime<Utc>,
     pub expires_at: DateTime<Utc>,
     pub used_at: Option<DateTime<Utc>>,
@@ -78,7 +80,7 @@ pub async fn invites(
     }
     let rows = sqlx::query_as(
         "select * from (
-             select encode(l.token_hash, 'hex') as id, l.created_at, l.expires_at, l.used_at,
+             select encode(l.token_hash, 'hex') as id, l.name, l.created_at, l.expires_at, l.used_at,
                  u.username as accepted_by,
                  case when l.used_at is not null then 'accepted'
                       when l.expires_at <= now() then 'expired'
