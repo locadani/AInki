@@ -160,6 +160,8 @@
 	"say_word_hint": "Kelimeyi söyle.",
 	"say_sentence_hint": "Cümleyi söyle.",
 	"make_cards": "Kartları oluştur",
+	"making_cards": "Kartların oluşturuluyor…",
+	"making_cards_hint": "Yapay zekâ “{word}” için kartları yazıyor. Bu birkaç saniye sürebilir.",
 	"typed_word": "“{word}” kelimesini yazdın",
 	"typed_both": "“{word}” kelimesini ve “{sentence}” cümlesini yazdın",
 	"understood_new": "Kelime: {word}, yeni bir örnek cümleyle",

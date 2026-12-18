@@ -160,6 +160,8 @@
 	"say_word_hint": "Say the word.",
 	"say_sentence_hint": "Say the sentence.",
 	"make_cards": "Make cards",
+	"making_cards": "Making your cards…",
+	"making_cards_hint": "The AI is writing the cards for “{word}”. This can take a few seconds.",
 	"typed_word": "You typed the word “{word}”",
 	"typed_both": "You typed the word “{word}” and the sentence “{sentence}”",
 	"understood_new": "Word: {word}, with a new example sentence",

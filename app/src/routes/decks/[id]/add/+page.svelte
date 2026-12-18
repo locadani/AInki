@@ -10,6 +10,7 @@
 	import CardFields from '#lib/components/CardFields.svelte';
 	import Failed from '#lib/components/Failed.svelte';
 	import Field from '#lib/components/Field.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import RegenerateDialog from '#lib/components/RegenerateDialog.svelte';
 	import RoundButton from '#lib/components/RoundButton.svelte';
@@ -248,8 +249,14 @@
 	{#if saved}
 		<div class="saved"><Notice text={t('cards_saved', { name: deck.name })} /></div>
 	{/if}
-	{#if listening}
-		<div class="listening">
+	{#if making}
+		<div class="waiting">
+			<div class="spinner"><Icon name="loader-circle" size={56} /></div>
+			<b role="status">{t('making_cards')}</b>
+			<p>{t('making_cards_hint', { word: word.trim() })}</p>
+		</div>
+	{:else if listening}
+		<div class="waiting">
 			<RoundButton
 				label={t('stop_recording')}
 				icon="square"
@@ -318,7 +325,7 @@
 		</div>
 	{/if}
 	<div class="rest"></div>
-	{#if !listening}
+	{#if !listening && !making}
 		<div class="by-hand">
 			<Button
 				label={t('write_yourself')}
@@ -444,7 +451,7 @@
 		min-width: 0;
 	}
 
-	.listening {
+	.waiting {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
@@ -455,16 +462,29 @@
 		text-align: center;
 	}
 
-	.listening b {
+	.waiting b {
 		margin-top: 12px;
 		font-size: 18px;
 	}
 
-	.listening p {
+	.waiting p {
+		overflow-wrap: anywhere;
 		margin: 0;
 		color: var(--muted);
 		font-size: 16px;
 		line-height: 1.5;
+	}
+
+	.spinner {
+		display: flex;
+		color: var(--accent);
+		animation: spin 1s linear infinite;
+	}
+
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
 	}
 
 	.make {

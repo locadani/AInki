@@ -160,6 +160,8 @@
 	"say_word_hint": "Sag das Wort.",
 	"say_sentence_hint": "Sag den Satz.",
 	"make_cards": "Karten erstellen",
+	"making_cards": "Karten werden erstellt …",
+	"making_cards_hint": "Die KI schreibt die Karten für „{word}“. Das kann ein paar Sekunden dauern.",
 	"typed_word": "Du hast das Wort „{word}“ getippt",
 	"typed_both": "Du hast das Wort „{word}“ und den Satz „{sentence}“ getippt",
 	"understood_new": "Wort: {word}, mit einem neuen Beispielsatz",
