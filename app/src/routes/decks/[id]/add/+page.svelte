@@ -5,14 +5,16 @@
 	import { page } from '$app/state';
 	import { ApiError, api } from '#lib/api.ts';
 	import type { Fields, Proposal } from '#lib/cards.ts';
+	import { openChat, sameFields, type Chat } from '#lib/chat.ts';
 	import AiPopup, { hasPopup } from '#lib/components/AiPopup.svelte';
 	import Button from '#lib/components/Button.svelte';
+	import CardBox from '#lib/components/CardBox.svelte';
+	import CardChat from '#lib/components/CardChat.svelte';
 	import CardFields from '#lib/components/CardFields.svelte';
 	import Failed from '#lib/components/Failed.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
-	import RegenerateDialog from '#lib/components/RegenerateDialog.svelte';
 	import RoundButton from '#lib/components/RoundButton.svelte';
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import type { Deck } from '#lib/decks.ts';
@@ -41,6 +43,8 @@
 		editing: boolean;
 		/** `null` for cards written by hand. */
 		source: Source | null;
+		/** The chat that changed them, if there was one. */
+		chat?: Chat | null;
 		failure: string;
 		/** Whether a save got no answer, so the server may have the note. */
 		unsure: boolean;
@@ -50,8 +54,7 @@
 	interface Kept {
 		word: string;
 		sentence: string;
-		hints: string;
-		cards: Pick<Cards, 'id' | 'fields' | 'editing' | 'source'> | null;
+		cards: Pick<Cards, 'id' | 'fields' | 'editing' | 'source' | 'chat'> | null;
 	}
 
 	const id = page.params.id as string;
@@ -64,7 +67,6 @@
 	let failed = $state(false);
 	let word = $state(kept?.word ?? '');
 	let sentence = $state(kept?.sentence ?? '');
-	let hints = $state(kept?.hints ?? '');
 	// A save may have been on its way when the page went: send the fields again.
 	let cards = $state<Cards | null>(
 		kept?.cards ? { ...kept.cards, failure: '', unsure: true } : null
@@ -81,7 +83,7 @@
 	let left = false;
 	/** Nothing is typed or tapped while one of these runs. */
 	const busy = $derived(making || hearing);
-	let regenerating = $state(false);
+	let chatting = $state(false);
 	/** Whether the last thing done here was saving cards. */
 	let saved = $state(false);
 	/** While a save is on its way: what is typed then would not be sent. */
@@ -91,12 +93,12 @@
 		draft.save(key, {
 			word,
 			sentence,
-			hints,
 			cards: cards && {
 				id: cards.id,
 				fields: cards.fields,
 				editing: cards.editing,
-				source: cards.source
+				source: cards.source,
+				chat: cards.chat
 			}
 		} satisfies Kept);
 	});
@@ -335,6 +337,19 @@
 			/>
 		</div>
 	{/if}
+{:else if deck && cards && chatting && cards.chat}
+	<CardChat
+		deckId={id}
+		bind:chat={() => cards!.chat!, (changed) => cards && (cards.chat = changed)}
+		onuse={(fields) => {
+			chatting = false;
+			if (!cards?.source) return;
+			// The new version may have another example.
+			cards.source.replaced ||= !sameFields(cards.fields, fields);
+			cards.fields = fields;
+		}}
+		onclose={() => (chatting = false)}
+	/>
 {:else if deck && cards}
 	<ScreenHeader
 		title={t('cards_for', { name: deck.name })}
@@ -353,9 +368,9 @@
 				{#if !cards.source.replaced}<b>{understood(cards.source)}</b>{/if}
 			</div>
 		{/if}
-		<div class="card">
+		<CardBox>
 			<CardFields bind:fields={cards.fields} editing={cards.editing} readonly={saving} />
-		</div>
+		</CardBox>
 		<div class="makes">
 			{#each makes as part}
 				{#if part === '{forward}'}<b>{t('word_to_translation')}</b>
@@ -379,7 +394,11 @@
 						label={t('regenerate')}
 						kind="secondary"
 						disabled={saving}
-						onpress={() => (regenerating = true)}
+						onpress={() => {
+							if (!cards) return;
+							cards.chat = openChat(cards.chat ?? null, cards.fields);
+							chatting = true;
+						}}
 					/>
 				</div>
 			{/if}
@@ -387,19 +406,6 @@
 		{#if cards.failure}<Notice kind="error" text={errorText(cards.failure)} />{/if}
 		<Button label={t('save_cards')} disabled={saving} onpress={save} />
 	</div>
-	{#if regenerating}
-		<RegenerateDialog
-			deckId={id}
-			current={cards.fields}
-			bind:hints
-			onaccept={(fields) => {
-				if (!cards?.source) return;
-				cards.fields = fields;
-				cards.source.replaced = true;
-			}}
-			onclose={() => (regenerating = false)}
-		/>
-	{/if}
 {/if}
 
 {#if problem}
@@ -519,16 +525,6 @@
 	.source b {
 		display: block;
 		color: var(--ink);
-	}
-
-	.card {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		padding: 14px 16px;
-		border: 1px solid #dde2ea;
-		border-radius: 16px;
-		background: #fff;
 	}
 
 	.makes {

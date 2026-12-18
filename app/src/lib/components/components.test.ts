@@ -1,10 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { openChat, withAnswer } from '#lib/chat.ts';
 import { setLanguage } from '#lib/i18n/index.ts';
 
 import Button from './Button.svelte';
+import CardChat from './CardChat.svelte';
 import DeckRow from './DeckRow.svelte';
 import Dialog from './Dialog.svelte';
 import Combobox from './Combobox.svelte';
@@ -363,5 +365,132 @@ describe('QrCode', () => {
 		unmount();
 		render(QrCode, { value: 'another text altogether', label: 'code' });
 		expect(screen.getByRole('img').querySelector('path')?.getAttribute('d')).not.toBe(first);
+	});
+});
+
+describe('CardChat', () => {
+	const card = (translation: string) => ({ word: 'ev', translation, explanation: 'Ev büyük.' });
+	const talked = () => withAnswer(openChat(null, card('casa')), 'shorter', card('dimora'));
+
+	/** A server that answers the card "abitazione", when `release` is called. */
+	function server(status = 200, body: object = card('abitazione')) {
+		let release = () => {};
+		const waiting = new Promise<void>((resolve) => (release = resolve));
+		const fetch = vi.fn(async () => {
+			await waiting;
+			return new Response(JSON.stringify(body), { status });
+		});
+		vi.stubGlobal('fetch', fetch);
+		return { fetch, release };
+	}
+
+	function chatting(chat = talked()) {
+		const onuse = vi.fn();
+		const onclose = vi.fn();
+		const view = render(CardChat, { deckId: 'd1', chat, onuse, onclose });
+		return { view, onuse, onclose };
+	}
+
+	const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'What should change?' });
+	const type = (text: string) => fireEvent.input(box(), { target: { value: text } });
+	const miniature = (translation: string) =>
+		screen.getByRole<HTMLButtonElement>('button', { name: new RegExp(`^ev · ${translation}`) });
+	const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+	it('sends the latest card and the earlier messages, and adds the answer', async () => {
+		const { fetch, release } = server();
+		chatting();
+		expect(button('Send').disabled).toBe(true);
+		await type(' older ');
+		await fireEvent.click(button('Send'));
+
+		expect(box().value).toBe('');
+		expect(screen.getByRole('status').textContent).toBe('Changing the card…');
+		expect(button('Use this card').disabled).toBe(true);
+		const [url, request] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+		expect(url).toBe('/api/decks/d1/ai/regenerate');
+		expect(JSON.parse(request.body as string)).toEqual({
+			...card('dimora'),
+			hints: 'older',
+			earlier: ['shorter']
+		});
+
+		release();
+		await settled();
+		expect(miniature('abitazione')).toBeTruthy();
+		expect(box().value).toBe('');
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('keeps the message in the box when the call fails', async () => {
+		const { release } = server(502, { error: 'ai_silent' });
+		chatting();
+		await type('older');
+		await fireEvent.click(button('Send'));
+		release();
+		await settled();
+
+		expect(screen.getByRole('alert').textContent).toBe("The AI didn't answer. Try again.");
+		expect(box().value).toBe('older');
+	});
+
+	it('puts the latest card on the screen', async () => {
+		const { onuse } = chatting();
+		await fireEvent.click(button('Use this card'));
+		expect(onuse).toHaveBeenCalledWith(card('dimora'));
+	});
+
+	it('drops an answer that comes after it was left', async () => {
+		const { release } = server();
+		const chat = talked();
+		const { view } = chatting(chat);
+		await type('older');
+		await fireEvent.click(button('Send'));
+		view.unmount();
+		release();
+		await settled();
+		expect(chat.steps).toHaveLength(2);
+	});
+
+	it('says which miniature is the current card, for a second', async () => {
+		vi.useFakeTimers();
+		chatting();
+		await fireEvent.click(miniature('dimora'));
+		expect(screen.getByRole('status').textContent).toBe('Current card');
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(screen.queryByRole('status')).toBeNull();
+
+		await fireEvent.click(miniature('dimora'));
+		await fireEvent.click(box());
+		expect(screen.queryByRole('status')).toBeNull();
+		vi.useRealTimers();
+	});
+
+	it('shows an earlier card, and rewinds to it only when confirmed', async () => {
+		const { onuse } = chatting();
+		await fireEvent.click(miniature('casa'));
+		expect(screen.getByText('The starting card')).toBeTruthy();
+
+		await fireEvent.click(button('Rewind'));
+		const popup = screen.getByRole('dialog', { name: 'Rewind to this card?' });
+		await fireEvent.click(within(popup).getByRole('button', { name: 'Cancel' }));
+		expect(screen.getByText('The starting card')).toBeTruthy();
+
+		await fireEvent.click(button('Rewind'));
+		await fireEvent.click(
+			within(screen.getByRole('dialog')).getByRole('button', { name: 'Rewind' })
+		);
+		expect(screen.queryByRole('button', { name: /dimora/ })).toBeNull();
+		await fireEvent.click(button('Use this card'));
+		expect(onuse).toHaveBeenCalledWith(card('casa'));
+	});
+
+	it('cannot be rewound while an answer is on its way', async () => {
+		server();
+		chatting();
+		await type('older');
+		await fireEvent.click(button('Send'));
+		await fireEvent.click(miniature('casa'));
+		expect(button('Rewind').disabled).toBe(true);
 	});
 });

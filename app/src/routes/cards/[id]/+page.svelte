@@ -4,12 +4,13 @@
 	import { page } from '$app/state';
 	import { ApiError, api } from '#lib/api.ts';
 	import type { Fields } from '#lib/cards.ts';
+	import { openChat, type Chat } from '#lib/chat.ts';
 	import Button from '#lib/components/Button.svelte';
+	import CardChat from '#lib/components/CardChat.svelte';
 	import CardFields from '#lib/components/CardFields.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Failed from '#lib/components/Failed.svelte';
 	import Notice from '#lib/components/Notice.svelte';
-	import RegenerateDialog from '#lib/components/RegenerateDialog.svelte';
 	import SaveButton from '#lib/components/SaveButton.svelte';
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import { draft } from '#lib/draft.ts';
@@ -22,7 +23,7 @@
 	const url = `/api/notes/${encodeURIComponent(id)}`;
 	const key = `${session.me!.id}:card:${id}`;
 	/** What was not saved when the page was reloaded or the session ended. */
-	const kept = draft.load<{ fields: Fields; hints: string }>(key);
+	const kept = draft.load<{ fields: Fields; chat?: Chat | null }>(key);
 
 	let deckId = $state('');
 	let saved = $state<Fields>();
@@ -31,8 +32,8 @@
 	let failure = $state('');
 	/** While a save is on its way: what is typed then would not be sent. */
 	let saving = $state(false);
-	let regenerating = $state(false);
-	let hints = $state(kept?.hints ?? '');
+	let chat = $state<Chat | null>(kept?.chat ?? null);
+	let chatting = $state(false);
 	/** The "Delete" popup, while it is open. */
 	let deleting = $state<{ failure: string } | null>(null);
 
@@ -50,7 +51,7 @@
 	});
 
 	$effect(() => {
-		if (fields) draft.save(key, { fields, hints });
+		if (fields) draft.save(key, { fields, chat });
 	});
 	// Left on purpose: with no session, the screen was taken away instead.
 	onDestroy(() => {
@@ -94,6 +95,17 @@
 
 {#if failed}
 	<Failed />
+{:else if fields && chatting && chat}
+	<CardChat
+		{deckId}
+		bind:chat={() => chat!, (changed) => (chat = changed)}
+		onuse={(used) => {
+			chatting = false;
+			fields = used;
+			save(true);
+		}}
+		onclose={() => (chatting = false)}
+	/>
 {:else if fields}
 	<ScreenHeader title={t('edit_card')} backLabel={t('back_to_deck')} onback={() => leave()} />
 	<div class="fields">
@@ -118,25 +130,17 @@
 				kind="secondary"
 				icon="refresh"
 				disabled={saving}
-				onpress={() => (regenerating = true)}
+				onpress={() => {
+					if (!fields) return;
+					chat = openChat(chat, fields);
+					chatting = true;
+				}}
 			/>
 		</div>
 		<div>
 			<SaveButton current={fields} {saved} busy={saving} onsave={() => save()} icon />
 		</div>
 	</div>
-	{#if regenerating}
-		<RegenerateDialog
-			{deckId}
-			current={fields}
-			bind:hints
-			onaccept={(accepted) => {
-				fields = accepted;
-				save(true);
-			}}
-			onclose={() => (regenerating = false)}
-		/>
-	{/if}
 {/if}
 
 {#if deleting}
