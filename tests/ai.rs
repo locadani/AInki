@@ -1020,6 +1020,27 @@ async fn the_settings_of_the_deck_and_the_languages_of_its_top_deck_are_asked(po
 }
 
 #[sqlx::test]
+async fn the_instructions_of_the_learning_language_are_asked(pool: PgPool) {
+    let mut ada = learner(&pool, "ada").await;
+    prompts::upload(&pool, b"A card.\n{{language_instructions}}\nEnd.")
+        .await
+        .unwrap();
+    prompts::set_instructions(&pool, "tr", "Give the aorist.")
+        .await
+        .unwrap();
+    // Those of another language stay out, also of the one explained in.
+    prompts::set_instructions(&pool, "it", "Not this.")
+        .await
+        .unwrap();
+    ada.spy.fake.script(Ok(answered(card_reply())));
+
+    assert_eq!(ada.card("gelmek", "").await.0, StatusCode::OK);
+
+    let prompt = ada.spy.prompts().pop().unwrap();
+    assert_eq!(prompt, "A card.\nGive the aorist.\nEnd.");
+}
+
+#[sqlx::test]
 async fn a_problem_with_the_word_says_what_was_given(pool: PgPool) {
     let mut ada = learner(&pool, "ada").await;
 

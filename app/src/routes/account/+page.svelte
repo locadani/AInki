@@ -150,6 +150,11 @@
 		<Button label={t('users')} kind="row" onpress={() => goto('/admin/users')} />
 		<Button label={t('invite_user')} kind="row" onpress={() => goto('/admin/invite')} />
 		<Button label={t('standard_prompt')} kind="row" onpress={() => goto('/admin/prompt')} />
+		<Button
+			label={t('language_instructions')}
+			kind="row"
+			onpress={() => goto('/admin/languages')}
+		/>
 		<Button label={t('default_limit')} kind="row" onpress={() => goto('/admin/limit')} />
 		<Button label={t('feedback')} kind="row" onpress={() => goto('/admin/feedback')} />
 	{/if}

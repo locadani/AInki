@@ -229,6 +229,17 @@ fn admin_routes(someone: &str) -> Vec<(Method, String, Option<Value>)> {
             "/api/admin/prompt".into(),
             Some(json!({"prompt": "x"})),
         ),
+        (
+            Method::GET,
+            "/api/admin/languages/tr/instructions".into(),
+            None,
+        ),
+        (
+            Method::PUT,
+            "/api/admin/languages/tr/instructions".into(),
+            Some(json!({"instructions": "x"})),
+        ),
+        (Method::GET, "/api/admin/language-instructions".into(), None),
         (Method::GET, "/api/admin/feedback".into(), None),
     ]
 }

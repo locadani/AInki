@@ -74,3 +74,28 @@ export function languageName(code: string, englishName: string, appLanguage: str
 	const names = new Intl.DisplayNames([appLanguage], { type: 'language', fallback: 'none' });
 	return names.of(code) ?? englishName;
 }
+
+/** The languages as they are chosen from: by the names they have in the app's language. */
+export function languageChoices(languages: Language[], appLanguage: string) {
+	const named = languages.map(({ code, english_name }) => ({
+		code,
+		english_name,
+		name: languageName(code, english_name, appLanguage)
+	}));
+	const lower = (text: string) => text.toLocaleLowerCase(appLanguage);
+	return {
+		// Two codes can have the same name; it is listed once.
+		names: [...new Set(named.map((one) => one.name))].sort((a, b) =>
+			a.localeCompare(b, appLanguage)
+		),
+		/** The code of the language typed, or nothing when it is none of the list. */
+		codeOf(typed: string): string {
+			const text = typed.trim();
+			const found =
+				named.find((one) => lower(one.name) === lower(text)) ??
+				named.find((one) => one.english_name.toLowerCase() === text.toLowerCase());
+			return found?.code ?? '';
+		},
+		nameOf: (code: string) => named.find((one) => one.code === code)?.name ?? code
+	};
+}

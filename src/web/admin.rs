@@ -21,7 +21,7 @@ use super::{
 };
 use crate::{
     AppState,
-    core::{self, admin, feedback},
+    core::{self, admin, feedback, prompts},
 };
 
 pub(super) fn router() -> Router<AppState> {
@@ -39,6 +39,14 @@ pub(super) fn router() -> Router<AppState> {
             get(default_limit).put(set_default_limit),
         )
         .route("/admin/prompt", get(prompt).put(upload_prompt))
+        .route(
+            "/admin/language-instructions",
+            get(all_language_instructions),
+        )
+        .route(
+            "/admin/languages/{code}/instructions",
+            get(language_instructions).put(set_language_instructions),
+        )
         .route("/admin/feedback", get(messages))
         .route("/feedback", post(send_feedback))
 }
@@ -196,6 +204,38 @@ async fn upload_prompt(
 ) -> Result<axum::Json<Value>, ApiError> {
     let file = body.map_err(|_| core::Error::Invalid)?;
     admin::upload_prompt(&state.pool, admin.id, &file).await?;
+    Ok(axum::Json(json!({})))
+}
+
+#[derive(Deserialize)]
+struct Instructions {
+    instructions: String,
+}
+
+async fn all_language_instructions(
+    admin: AdminUser,
+    State(state): State<AppState>,
+) -> Result<axum::Json<Vec<prompts::Instructions>>, ApiError> {
+    let all = admin::all_language_instructions(&state.pool, admin.id).await?;
+    Ok(axum::Json(all))
+}
+
+async fn language_instructions(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(code): Path<String>,
+) -> Result<axum::Json<Value>, ApiError> {
+    let text = admin::language_instructions(&state.pool, admin.id, &code).await?;
+    Ok(axum::Json(json!({ "instructions": text })))
+}
+
+async fn set_language_instructions(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(code): Path<String>,
+    Json(form): Json<Instructions>,
+) -> Result<axum::Json<Value>, ApiError> {
+    admin::set_language_instructions(&state.pool, admin.id, &code, &form.instructions).await?;
     Ok(axum::Json(json!({})))
 }
 
