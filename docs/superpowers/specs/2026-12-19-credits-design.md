@@ -27,12 +27,20 @@ the product scope, which left payments for later; there is still no checkout.
 
 ## User, account screen
 
-Users see their credit balance, and what of it expires when. It is shown only
-to someone who has credits left (proposed), and it does not show the free
-allowance.
+Users see what is left of the free allowance, this month and today, and their
+credit balance.
 
-    Credits   $4.60
-              $2.00 of it until 31 Jan 2027
+    Free this month      $0.80 of $1.00 left
+    Free today           $0.05 of $0.05 left
+
+    Credits                            $4.60
+    $2.00 of it until 31 Jan 2027
+
+- The free lines are shown to everyone. What is left today is never more than
+  what is left this month.
+- The credit lines are shown only to someone who has credits left (proposed).
+- With several expiry dates, the second credit line shows only the soonest
+  (proposed).
 
 ## Admin, user page
 
@@ -65,7 +73,7 @@ list keeps showing total cost, whoever paid for it.
 
 ## Not included
 
-Online payment, a price in euros, users seeing their free allowance or past top-ups, and a cap
+Online payment, a price in euros, users seeing their past top-ups, and a cap
 for the whole app.
 
 ## Approaches
