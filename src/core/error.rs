@@ -33,6 +33,8 @@ pub enum Error {
     /// Input the app already prevents, so there is no message of its own.
     #[error("refused input")]
     Invalid,
+    #[error("a day already past")]
+    PastDay,
     #[error("dead link")]
     DeadLink,
     #[error("problem with the word")]

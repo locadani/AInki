@@ -6,7 +6,7 @@
 //! What the allowance no longer covers is paid with credits, which have no
 //! limit of their own. What credits paid does not count against the allowance.
 
-use chrono::{DateTime, Datelike, NaiveTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, Utc};
 use serde::Serialize;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -38,9 +38,9 @@ pub struct LimitStatus {
     pub reached: Option<Period>,
 }
 
-/// Where the user stands at `now`.
-pub async fn status(pool: &PgPool, user_id: Uuid, now: DateTime<Utc>) -> Result<LimitStatus> {
-    let (zone, monthly): (String, i64) = sqlx::query_as(
+/// The user's time zone and the monthly limit in force for them.
+async fn zone_and_monthly(pool: &PgPool, user_id: Uuid) -> Result<(String, i64)> {
+    sqlx::query_as(
         "select u.time_zone,
              coalesce(u.monthly_limit_micros, s.default_monthly_limit_micros)
          from users u cross join app_settings s
@@ -49,7 +49,51 @@ pub async fn status(pool: &PgPool, user_id: Uuid, now: DateTime<Utc>) -> Result<
     .bind(user_id)
     .fetch_optional(pool)
     .await?
-    .ok_or(Error::NotFound)?;
+    .ok_or(Error::NotFound)
+}
+
+/// What one top-up that can be used still holds.
+#[derive(Debug, Serialize)]
+pub struct CreditLeft {
+    pub left_micros: i64,
+    pub last_day: Option<NaiveDate>,
+}
+
+/// What a user is told they have, in micros of a dollar.
+#[derive(Debug, Serialize)]
+pub struct Allowance {
+    pub month_limit: i64,
+    pub left_month: i64,
+    pub day_limit: i64,
+    pub left_today: i64,
+    pub credits: i64,
+    /// The top-ups that can be used, in the order they are used.
+    pub topups: Vec<CreditLeft>,
+}
+
+pub async fn allowance(pool: &PgPool, user_id: Uuid, now: DateTime<Utc>) -> Result<Allowance> {
+    let (_, month_limit) = zone_and_monthly(pool, user_id).await?;
+    let status = status(pool, user_id, now).await?;
+    let topups = credits::active(credits::list(pool, user_id, now).await?)
+        .into_iter()
+        .map(|topup| CreditLeft {
+            left_micros: topup.left_micros,
+            last_day: topup.last_day,
+        })
+        .collect();
+    Ok(Allowance {
+        month_limit,
+        left_month: status.left_month,
+        day_limit: month_limit / DAYS_SHARE,
+        left_today: status.left_today,
+        credits: status.credits,
+        topups,
+    })
+}
+
+/// Where the user stands at `now`.
+pub async fn status(pool: &PgPool, user_id: Uuid, now: DateTime<Utc>) -> Result<LimitStatus> {
+    let (zone, monthly) = zone_and_monthly(pool, user_id).await?;
     let clock = DayClock {
         // Only known zones are stored.
         zone: zone.parse().unwrap_or(chrono_tz::UTC),

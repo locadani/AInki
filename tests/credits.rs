@@ -4,6 +4,7 @@ mod common;
 
 use anki::core::credits::{self, State, Topup};
 use chrono::{DateTime, Utc};
+use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -49,5 +50,31 @@ async fn a_removed_top_up_stays_listed_with_what_was_left(pool: PgPool) {
     assert_eq!(
         (gone.state, gone.left_micros, &*gone.note),
         (State::Removed, 500, "PayPal")
+    );
+}
+
+#[sqlx::test]
+async fn a_user_reads_their_own_allowance(pool: PgPool) {
+    let (mut anna, id) = common::user(&pool, "anna").await;
+    let last_day = "2099-01-31".parse().unwrap();
+    credits::add(&pool, id, 2_600_000, None, "secret", Utc::now())
+        .await
+        .unwrap();
+    credits::add(&pool, id, 2_000_000, Some(last_day), "secret", Utc::now())
+        .await
+        .unwrap();
+    let (status, body) = anna.get("/api/me/allowance").await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body,
+        json!({
+            "month_limit": 1_000_000, "left_month": 1_000_000,
+            "day_limit": 50_000, "left_today": 50_000,
+            "credits": 4_600_000,
+            "topups": [
+                {"left_micros": 2_000_000, "last_day": "2099-01-31"},
+                {"left_micros": 2_600_000, "last_day": null},
+            ],
+        })
     );
 }

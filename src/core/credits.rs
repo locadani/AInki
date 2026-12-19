@@ -48,7 +48,7 @@ struct Row {
 }
 
 /// Whether the last day is over where the user is.
-fn over(last_day: NaiveDate, zone: &str, now: DateTime<Utc>) -> bool {
+pub(super) fn over(last_day: NaiveDate, zone: &str, now: DateTime<Utc>) -> bool {
     let clock = DayClock {
         // Only known zones are stored.
         zone: zone.parse().unwrap_or(Tz::UTC),

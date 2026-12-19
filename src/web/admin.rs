@@ -33,6 +33,8 @@ pub(super) fn router() -> Router<AppState> {
         .route("/admin/users", get(users))
         .route("/admin/users/{id}", get(user))
         .route("/admin/users/{id}/limit", put(set_limit))
+        .route("/admin/users/{id}/topups", post(add_topup))
+        .route("/admin/users/{id}/topups/{topup_id}", delete(remove_topup))
         .route("/admin/users/{id}/suspend", post(suspend))
         .route("/admin/users/{id}/reactivate", post(reactivate))
         .route("/admin/users/{id}/reset-link", post(reset_link))
@@ -157,6 +159,35 @@ async fn set_limit(
     Json(form): Json<OwnLimit>,
 ) -> Result<axum::Json<Value>, ApiError> {
     admin::set_limit(&state.pool, admin.id, id, form.micros).await?;
+    Ok(axum::Json(json!({})))
+}
+
+#[derive(Deserialize)]
+struct NewTopup {
+    micros: i64,
+    #[serde(default)]
+    last_day: Option<NaiveDate>,
+    #[serde(default)]
+    note: String,
+}
+
+async fn add_topup(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(form): Json<NewTopup>,
+) -> Result<axum::Json<Value>, ApiError> {
+    let (micros, last_day, now) = (form.micros, form.last_day, Utc::now());
+    admin::add_topup(&state.pool, admin.id, id, micros, last_day, &form.note, now).await?;
+    Ok(axum::Json(json!({})))
+}
+
+async fn remove_topup(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path((id, topup_id)): Path<(Uuid, Uuid)>,
+) -> Result<axum::Json<Value>, ApiError> {
+    admin::remove_topup(&state.pool, admin.id, id, topup_id, Utc::now()).await?;
     Ok(axum::Json(json!({})))
 }
 

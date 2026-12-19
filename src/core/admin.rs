@@ -8,11 +8,12 @@ use sqlx::{PgExecutor, PgPool};
 use uuid::Uuid;
 
 use super::{
-    Error, Result, limits,
+    Error, Result, credits, limits,
     links::{self, LinkKind},
     prompts, sessions, token,
 };
 
+const MAX_NOTE_CHARS: usize = 500;
 const MIN_INVITE_DAYS: i64 = 1;
 const MAX_INVITE_DAYS: i64 = 365;
 /// A reset link works for a week.
@@ -240,10 +241,14 @@ pub struct UserPage {
     pub last_seen_at: Option<DateTime<Utc>>,
     pub own_limit_micros: Option<i64>,
     pub default_limit_micros: i64,
-    /// Spent this month (UTC), in micros.
+    /// Spent of the free allowance this month (UTC), in micros.
     pub month: i64,
-    /// Spent today, in the user's own time zone, in micros.
+    /// Spent of it today, in the user's own time zone, in micros.
     pub today: i64,
+    /// What is left of the credits that can be used.
+    pub credits: i64,
+    /// Every top-up, the newest first.
+    pub topups: Vec<credits::Topup>,
 }
 
 pub async fn user_page(
@@ -277,7 +282,48 @@ pub async fn user_page(
         default_limit_micros,
         month: status.used_month,
         today: status.used_today,
+        credits: status.credits,
+        topups: credits::list(pool, user_id, now).await?,
     })
+}
+
+/// Gives a user credits: an amount, the last day they can be used if they
+/// expire, and a note on why.
+pub async fn add_topup(
+    pool: &PgPool,
+    admin_id: Uuid,
+    user_id: Uuid,
+    micros: i64,
+    last_day: Option<NaiveDate>,
+    note: &str,
+    now: DateTime<Utc>,
+) -> Result<Uuid> {
+    check_admin(pool, admin_id).await?;
+    let note = note.trim();
+    if micros <= 0 || note.chars().count() > MAX_NOTE_CHARS {
+        return Err(Error::Invalid);
+    }
+    let zone: String = sqlx::query_scalar("select time_zone from users where id = $1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or(Error::NotFound)?;
+    if last_day.is_some_and(|day| credits::over(day, &zone, now)) {
+        return Err(Error::PastDay);
+    }
+    credits::add(pool, user_id, micros, last_day, note, now).await
+}
+
+/// Cancels what is left of one of the user's top-ups.
+pub async fn remove_topup(
+    pool: &PgPool,
+    admin_id: Uuid,
+    user_id: Uuid,
+    topup_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<()> {
+    check_admin(pool, admin_id).await?;
+    credits::remove(pool, user_id, topup_id, now).await
 }
 
 /// A user's own monthly limit; None clears it, so the default applies.
