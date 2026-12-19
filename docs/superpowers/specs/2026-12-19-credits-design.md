@@ -1,6 +1,6 @@
 # Top-up credits
 
-Date: 2026-12-19. Status: waiting for the owner's approval.
+Date: 2026-12-19. Status: approved by the owner on 2026-12-19.
 
 ## Intent
 
