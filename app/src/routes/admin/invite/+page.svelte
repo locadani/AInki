@@ -32,7 +32,23 @@
 	let name = $state('');
 	let days = $state('7');
 	let failure = $state('');
-	let invitation = $state<{ url: string; expires: Date }>();
+	let invitation = $state<{ id: string; url: string; expires: Date }>();
+
+	/** What the server answers for a link it has just made. */
+	interface Made {
+		id: string;
+		token: string;
+		expires_at: string;
+	}
+
+	/** Puts a new link on the screen: the only time it can be seen. */
+	function show(made: Made) {
+		invitation = {
+			id: made.id,
+			url: `${location.origin}/invite/${made.token}`,
+			expires: new Date(made.expires_at)
+		};
+	}
 
 	const create = once(async () => {
 		failure = '';
@@ -46,14 +62,7 @@
 			return;
 		}
 		try {
-			const made = await api<{ token: string; expires_at: string }>('POST', '/api/admin/invites', {
-				name,
-				days: count
-			});
-			invitation = {
-				url: `${location.origin}/invite/${made.token}`,
-				expires: new Date(made.expires_at)
-			};
+			show(await api<Made>('POST', '/api/admin/invites', { name, days: count }));
 			await load();
 		} catch (caught) {
 			failure = caught instanceof ApiError ? caught.code : 'failed';
@@ -103,6 +112,31 @@
 		}
 	});
 
+	/** What the "New link" or "Revoke" popup asks about, while it is open. */
+	let confirming = $state<{ action: 'new_link' | 'revoke'; invite: Listed; failure: string } | null>(
+		null
+	);
+
+	const confirm = once(async () => {
+		const form = confirming;
+		if (!form) return;
+		form.failure = '';
+		const path = `/api/admin/invites/${form.invite.id}`;
+		try {
+			if (form.action === 'new_link') {
+				show(await api<Made>('POST', `${path}/new-link`));
+				window.scrollTo(0, 0);
+			} else {
+				await api('DELETE', path);
+				if (invitation?.id === form.invite.id) invitation = undefined;
+			}
+			if (confirming === form) confirming = null;
+			await load();
+		} catch (caught) {
+			form.failure = caught instanceof ApiError ? caught.code : 'failed';
+		}
+	});
+
 	const dateOf = (iso: string) =>
 		new Date(iso).toLocaleDateString(dateLocale(language.code), {
 			day: 'numeric',
@@ -124,6 +158,12 @@
 	/** The line under the name. An expired or accepted one already says so. */
 	const stateOf = (one: Listed) =>
 		one.status === 'pending' ? `${t('invite_status.pending')} · ${detail(one)}` : detail(one);
+
+	/** Which invitation a popup is about, the same words as its row. */
+	const about = (one: Listed) => ({
+		headline: one.name ?? t(`invite_status.${one.status}`),
+		sub: one.name ? stateOf(one) : detail(one)
+	});
 
 	const expiresOn = (date: Date) =>
 		date.toLocaleDateString(dateLocale(language.code), { day: 'numeric', month: 'long', year: 'numeric' });
@@ -172,11 +212,29 @@
 					</div>
 					{#if one.status !== 'accepted'}
 						<div class="act">
-							<Button
-								label={t('extend')}
-								kind="secondary"
-								onpress={() => (extending = { invite: one, days: '7', failure: '' })}
-							/>
+							{#if one.status === 'pending'}
+								<div>
+									<Button
+										label={t('new_link')}
+										kind="secondary"
+										onpress={() => (confirming = { action: 'new_link', invite: one, failure: '' })}
+									/>
+								</div>
+							{/if}
+							<div>
+								<Button
+									label={t('extend')}
+									kind="secondary"
+									onpress={() => (extending = { invite: one, days: '7', failure: '' })}
+								/>
+							</div>
+							<div>
+								<Button
+									label={t('revoke')}
+									kind="dangerOutline"
+									onpress={() => (confirming = { action: 'revoke', invite: one, failure: '' })}
+								/>
+							</div>
 						</div>
 					{/if}
 				</li>
@@ -190,8 +248,7 @@
 {#if extending}
 	<Dialog
 		title={t('extend_title')}
-		headline={extending.invite.name ?? t(`invite_status.${extending.invite.status}`)}
-		sub={extending.invite.name ? stateOf(extending.invite) : detail(extending.invite)}
+		{...about(extending.invite)}
 		text={t('extend_text')}
 		error={extending.failure ? errorText(extending.failure) : undefined}
 		cancelLabel={t('cancel')}
@@ -201,6 +258,20 @@
 	>
 		<Field label={t('extend_days')} type="numeric" bind:value={extending.days} />
 	</Dialog>
+{/if}
+
+{#if confirming}
+	<Dialog
+		title={t(`${confirming.action}_title`)}
+		{...about(confirming.invite)}
+		text={t(`${confirming.action}_text`)}
+		error={confirming.failure ? errorText(confirming.failure) : undefined}
+		cancelLabel={t('cancel')}
+		oncancel={() => (confirming = null)}
+		confirmLabel={t(confirming.action)}
+		onconfirm={confirm}
+		danger={confirming.action === 'revoke'}
+	/>
 {/if}
 
 <style>
@@ -227,9 +298,9 @@
 
 	li {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
+		flex-direction: column;
+		justify-content: center;
+		gap: 10px;
 		min-height: 64px;
 		padding: 8px 0;
 		border-bottom: 1px solid var(--row-border);
@@ -253,8 +324,12 @@
 	}
 
 	.act {
-		flex: none;
-		width: 110px;
+		display: flex;
+		gap: 8px;
+	}
+
+	.act > div {
+		flex: 1;
 	}
 
 	.expired,

@@ -7,7 +7,7 @@ use axum::{
     extract::{State, rejection::BytesRejection},
     http::header,
     response::IntoResponse,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 use chrono::{NaiveDate, Utc};
 use serde::{Deserialize, Deserializer};
@@ -27,7 +27,9 @@ use crate::{
 pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/admin/invites", get(invites).post(invite))
+        .route("/admin/invites/{id}", delete(revoke_invite))
         .route("/admin/invites/{id}/extend", post(extend_invite))
+        .route("/admin/invites/{id}/new-link", post(new_invite_link))
         .route("/admin/users", get(users))
         .route("/admin/users/{id}", get(user))
         .route("/admin/users/{id}/limit", put(set_limit))
@@ -93,6 +95,24 @@ async fn extend_invite(
 ) -> Result<axum::Json<Value>, ApiError> {
     let expires_at = admin::extend_invite(&state.pool, admin.id, &id, form.days).await?;
     Ok(axum::Json(json!({ "expires_at": expires_at })))
+}
+
+async fn new_invite_link(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<axum::Json<admin::Invite>, ApiError> {
+    let invite = admin::new_invite_link(&state.pool, admin.id, &id).await?;
+    Ok(axum::Json(invite))
+}
+
+async fn revoke_invite(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<axum::Json<Value>, ApiError> {
+    admin::revoke_invite(&state.pool, admin.id, &id).await?;
+    Ok(axum::Json(json!({})))
 }
 
 #[derive(Deserialize)]
