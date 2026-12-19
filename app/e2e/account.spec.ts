@@ -358,6 +358,8 @@ test('the account screen shows the allowance, and the credits when there are any
 	page
 }) => {
 	const username = await join(page);
+	// A limit of their own: another test changes the default while this one runs.
+	sql(`update users set monthly_limit_micros = 1000000 where username = '${username}'`);
 	await openAccount(page);
 	await expect(page.getByText('$1.00 of $1.00 left', { exact: true })).toBeVisible();
 	await expect(page.getByText('$0.05 of $0.05 left', { exact: true })).toBeVisible();

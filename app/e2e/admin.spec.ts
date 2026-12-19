@@ -543,3 +543,20 @@ test('the admin adds and removes credits', async ({ page, browser }) => {
 	await button(page, 'Hide old top-ups').click();
 	await expect(text(page, 'Removed, $0.00 used')).toHaveCount(0);
 });
+
+test('credits added are not offered again when the page cannot reload', async ({
+	page,
+	browser
+}) => {
+	await admin(page);
+	const username = await invited(page, browser);
+	await button(page, 'Users').click();
+	await page.getByRole('button', { name: new RegExp(`^${username}`) }).click();
+	await button(page, 'Add credits').click();
+	await field(page, 'Amount ($)').fill('5');
+	await page.route(/\/api\/admin\/users\/[^/]+$/, (route) => route.abort());
+	await button(page, 'Add').click();
+
+	await expect(alert(page)).toHaveText('Something went wrong. Try again.');
+	await expect(dialog(page, 'Add credits')).toHaveCount(0);
+});

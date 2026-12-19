@@ -54,7 +54,11 @@
 
 	// What was typed as the limit stays.
 	const reload = async () => {
-		user = await read();
+		try {
+			user = await read();
+		} catch {
+			failed = true;
+		}
 	};
 
 	onMount(async () => {

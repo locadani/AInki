@@ -74,11 +74,13 @@
 				last_day: form.lastDay || null,
 				note: form.note
 			});
-			await onchange();
-			if (adding === form) adding = null;
 		} catch (caught) {
 			form.failure = code(caught);
+			return;
 		}
+		// Given: from here on, "Add" must not be there to give it twice.
+		if (adding === form) adding = null;
+		await onchange();
 	});
 
 	const remove = once(async () => {
@@ -87,11 +89,12 @@
 		form.failure = '';
 		try {
 			await api('DELETE', `/api/admin/users/${userId}/topups/${form.topup.id}`);
-			await onchange();
-			if (removing === form) removing = null;
 		} catch (caught) {
 			form.failure = code(caught);
+			return;
 		}
+		if (removing === form) removing = null;
+		await onchange();
 	});
 
 	const removeText = (topup: Topup) => {
