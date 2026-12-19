@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { dollars, dollarsToMicros, interval, money } from './format';
+import { day, dollars, dollarsToMicros, interval, money } from './format';
 import { t } from './i18n/index.ts';
 
 describe('money', () => {
@@ -54,5 +54,13 @@ describe('interval', () => {
 		[3 * 365 * DAY, '3 years']
 	])('says %i seconds as %s', (seconds, said) => {
 		expect(interval(seconds, t)).toBe(said);
+	});
+});
+
+describe('day', () => {
+	it.each(['Pacific/Auckland', 'Pacific/Honolulu'])('keeps the day in %s', (zone) => {
+		vi.stubEnv('TZ', zone);
+		expect(day('2027-01-31', 'en')).toBe('31 Jan 2027');
+		vi.unstubAllEnvs();
 	});
 });

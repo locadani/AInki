@@ -288,5 +288,14 @@
 	"replace_prompt_text": "The file you choose is used for every new card, for all users.",
 	"choose_file": "Choose file",
 	"prompt_downloaded": "Prompt downloaded",
-	"prompt_uploaded": "New prompt uploaded"
+	"prompt_uploaded": "New prompt uploaded",
+	"free_month": "Free this month",
+	"free_today": "Free today",
+	"left_of": "{left} of {limit} left",
+	"credits": "Credits",
+	"credit_details": "Credit details",
+	"your_credits": "Your credits",
+	"until_day": "Until {day}",
+	"no_expiry": "No expiry",
+	"total": "Total"
 }

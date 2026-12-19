@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { ApiError, api } from '#lib/api.ts';
 	import Button from '#lib/components/Button.svelte';
+	import CreditsBox from '#lib/components/CreditsBox.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -126,6 +127,7 @@
 <ScreenHeader title={t('account')} backLabel={t('back_to_decks')} onback={() => goto('/')} />
 
 <div class="settings">
+	<CreditsBox />
 	<div class="day">
 		<span>
 			{t('day_start')}

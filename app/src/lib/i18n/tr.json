@@ -288,5 +288,14 @@
 	"replace_prompt_text": "Seçtiğin dosya, tüm kullanıcılar için her yeni kartta kullanılır.",
 	"choose_file": "Dosya seç",
 	"prompt_downloaded": "İstem indirildi",
-	"prompt_uploaded": "Yeni istem yüklendi"
+	"prompt_uploaded": "Yeni istem yüklendi",
+	"free_month": "Bu ay ücretsiz",
+	"free_today": "Bugün ücretsiz",
+	"left_of": "{limit} içinden {left} kaldı",
+	"credits": "Krediler",
+	"credit_details": "Kredi ayrıntıları",
+	"your_credits": "Kredilerin",
+	"until_day": "{day} tarihine kadar",
+	"no_expiry": "Süresiz",
+	"total": "Toplam"
 }

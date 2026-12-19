@@ -1,3 +1,14 @@
+import { dateLocale } from './period.ts';
+
+/** A day as the server writes it, `2027-01-31`, in the app's language. */
+export const day = (iso: string, language: string): string =>
+	new Date(`${iso}T00:00:00Z`).toLocaleDateString(dateLocale(language), {
+		day: 'numeric',
+		month: 'short',
+		year: 'numeric',
+		timeZone: 'UTC'
+	});
+
 /** Money as the server counts it, millionths of a dollar, rounded to cents. */
 export function money(micros: number): string {
 	return `$${(Math.round(micros / 10_000) / 100).toFixed(2)}`;

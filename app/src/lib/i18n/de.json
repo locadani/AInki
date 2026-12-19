@@ -288,5 +288,14 @@
 	"replace_prompt_text": "Die gewählte Datei wird für jede neue Karte aller Nutzer verwendet.",
 	"choose_file": "Datei wählen",
 	"prompt_downloaded": "Prompt heruntergeladen",
-	"prompt_uploaded": "Neuer Prompt hochgeladen"
+	"prompt_uploaded": "Neuer Prompt hochgeladen",
+	"free_month": "Diesen Monat gratis",
+	"free_today": "Heute gratis",
+	"left_of": "Noch {left} von {limit}",
+	"credits": "Guthaben",
+	"credit_details": "Guthaben im Detail",
+	"your_credits": "Dein Guthaben",
+	"until_day": "Bis {day}",
+	"no_expiry": "Ohne Ablaufdatum",
+	"total": "Gesamt"
 }
