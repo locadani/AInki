@@ -82,7 +82,7 @@ list keeps showing total cost, whoever paid for it.
 ## Not included
 
 A screen listing which calls used which credits, a column for a payment's
-transaction number (later), Online payment, a price in euros, users seeing their past top-ups, and a cap
+transaction number (later), online payment, a price in euros, users seeing their past top-ups, and a cap
 for the whole app.
 
 ## Approaches
