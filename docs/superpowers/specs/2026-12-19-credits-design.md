@@ -11,7 +11,10 @@ the product scope, which left payments for later; there is still no checkout.
 ## What it does
 
 - The admin adds a top-up to a user: an amount in US dollars and, optionally, a
-  last day of use. Without a date it never expires.
+  last day of use and a note. Without a date it never expires.
+- The note says why the credit was given, up to 500 characters. Only the admin
+  sees it: on the top-up in the list and in the popup that removes it. It is not
+  changed afterwards.
 - The free allowance is used first, exactly as today (monthly limit, a
   twentieth of it per day). Credits pay only for what the allowance no longer
   covers.
@@ -56,7 +59,7 @@ credit balance.
     19 Dec 2026   $5.00   $4.60 left   no expiry     [Remove]
 
     [ Show old top-ups ]
-    [ Add credits ]      asks: amount, last day (optional)
+    [ Add credits ]      asks: amount, last day and note (optional)
 
 Only active top-ups are listed: not expired, not used up, not removed. The
 others are hidden until "Show old top-ups" is tapped, and say which of the three
@@ -78,7 +81,8 @@ list keeps showing total cost, whoever paid for it.
 
 ## Not included
 
-Online payment, a price in euros, users seeing their past top-ups, and a cap
+A screen listing which calls used which credits, a column for a payment's
+transaction number (later), Online payment, a price in euros, users seeing their past top-ups, and a cap
 for the whole app.
 
 ## Approaches
