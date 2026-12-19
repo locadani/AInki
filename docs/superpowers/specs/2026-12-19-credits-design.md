@@ -34,13 +34,18 @@ credit balance.
     Free today           $0.05 of $0.05 left
 
     Credits                            $4.60
-    $2.00 of it until 31 Jan 2027
+    [ Credit details ]
 
 - The free lines are shown to everyone. What is left today is never more than
   what is left this month.
-- The credit lines are shown only to someone who has credits left (proposed).
-- With several expiry dates, the second credit line shows only the soonest
-  (proposed).
+- The credits line shows only the total available now. It and its button are
+  shown only to someone who has credits left (proposed).
+- "Credit details" opens a popup with what is left of each active top-up and
+  until when, soonest first:
+
+      Until 31 Jan 2027    $2.00
+      No expiry            $2.60
+      Total                $4.60
 
 ## Admin, user page
 
