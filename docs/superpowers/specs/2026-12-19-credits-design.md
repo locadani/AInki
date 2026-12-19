@@ -25,6 +25,15 @@ the product scope, which left payments for later; there is still no checkout.
 - The admin can remove a top-up, which cancels what is left of it, for mistakes
   and refunds (proposed). What was already used stays recorded.
 
+## User, account screen
+
+Users see their credit balance, and what of it expires when. It is shown only
+to someone who has credits left (proposed), and it does not show the free
+allowance.
+
+    Credits   $4.60
+              $2.00 of it until 31 Jan 2027
+
 ## Admin, user page
 
     Free this month   $1.00 of $1.00
@@ -47,11 +56,11 @@ list keeps showing total cost, whoever paid for it.
   goes back, to credits first.
 - As today, a call may start if anything at all is left and may end up costing
   more; what neither credits nor allowance cover counts against the allowance.
-- The new admin texts exist in all four app languages.
+- The new texts exist in all four app languages.
 
 ## Not included
 
-Online payment, a price in euros, users seeing their credit balance, and a cap
+Online payment, a price in euros, users seeing their free allowance or past top-ups, and a cap
 for the whole app.
 
 ## Approaches
