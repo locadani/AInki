@@ -14,6 +14,7 @@ use anki::{
             AiError, AiService, Kind, Meta, ModelId, OpenAiSettings, Prices, Reply, SpeechModel,
             TextModel, Usage, fake::Fake,
         },
+        credits,
         limits::{self, Period},
         prompts,
     },
@@ -670,6 +671,7 @@ async fn a_reached_limit_is_answered_with_what_is_used_and_left() {
         left_today: 0,
         used_month: 60_000,
         left_month: 940_000,
+        credits: 0,
         reached: Some(Period::Day),
     };
 
@@ -685,6 +687,7 @@ async fn a_reached_limit_is_answered_with_what_is_used_and_left() {
             "left_today": 0,
             "used_month": 60_000,
             "left_month": 940_000,
+            "credits": 0,
             "period": "day",
         })
     );
@@ -1336,4 +1339,91 @@ async fn another_users_deck_is_not_asked_about(pool: PgPool) {
     assert_eq!(bob.spy.fake.calls(), 0);
     assert_eq!(costs(&pool, ada.user).await, [0i64; 0]);
     assert_eq!(costs(&pool, bob.user).await, [0i64; 0]);
+}
+
+/// Gives the user credits that never expire.
+async fn give(pool: &PgPool, user: Uuid, micros: i64) -> Uuid {
+    credits::add(pool, user, micros, None, "", Utc::now())
+        .await
+        .unwrap()
+}
+
+/// A user whose free allowance is `monthly`, with `micros` of credits.
+async fn with_credits(pool: &PgPool, monthly: i64, micros: i64) -> (Uuid, Uuid) {
+    let (_, id) = common::user(pool, "anna").await;
+    sqlx::query("update users set monthly_limit_micros = $2 where id = $1")
+        .bind(id)
+        .bind(monthly)
+        .execute(pool)
+        .await
+        .unwrap();
+    (id, give(pool, id, micros).await)
+}
+
+async fn credits_left(pool: &PgPool, user: Uuid) -> i64 {
+    limits::status(pool, user, Utc::now())
+        .await
+        .unwrap()
+        .credits
+}
+
+#[sqlx::test]
+async fn credits_pay_what_the_allowance_does_not(pool: PgPool) {
+    // 80_000 a month is 4_000 a day. A call reserves 6_006 and costs 3_000.
+    let (user, _) = with_credits(&pool, 80_000, 10_000).await;
+    let fake = Fake::new();
+    let ai = service(&pool, &fake);
+    for expected in [(3_000, 1_000, 10_000), (4_000, 0, 8_000), (4_000, 0, 5_000)] {
+        fake.script(Ok(reply()));
+        ask(&ai, user).await.unwrap();
+        let now = limits::status(&pool, user, Utc::now()).await.unwrap();
+        assert_eq!((now.used_today, now.left_today, now.credits), expected);
+        assert_eq!(now.reached, None);
+    }
+}
+
+#[sqlx::test]
+async fn a_call_dearer_than_the_credits_runs_and_leaves_none(pool: PgPool) {
+    let (user, _) = with_credits(&pool, 0, 1_000).await;
+    let fake = Fake::new();
+    let ai = service(&pool, &fake);
+    fake.script(Ok(reply()));
+    ask(&ai, user).await.unwrap();
+    assert_eq!(credits_left(&pool, user).await, 0);
+    assert!(matches!(ask(&ai, user).await, Err(Error::AiLimit(_))));
+}
+
+#[sqlx::test]
+async fn a_refused_call_gives_its_credits_back(pool: PgPool) {
+    let (user, _) = with_credits(&pool, 0, 10_000).await;
+    let fake = Fake::new();
+    fake.script(Err(AiError::Refused("no".to_string())));
+    assert!(ask(&service(&pool, &fake), user).await.is_err());
+    assert_eq!(credits_left(&pool, user).await, 10_000);
+}
+
+#[sqlx::test]
+async fn a_call_without_answer_keeps_what_it_reserved(pool: PgPool) {
+    let (user, _) = with_credits(&pool, 0, 10_000).await;
+    let fake = Fake::new();
+    fake.script(Err(AiError::NoAnswer("no".to_string())));
+    assert!(ask(&service(&pool, &fake), user).await.is_err());
+    assert_eq!(credits_left(&pool, user).await, 10_000 - TEXT_MAX);
+}
+
+#[sqlx::test]
+async fn a_top_up_removed_during_a_call_does_not_stop_it(pool: PgPool) {
+    let (user, topup) = with_credits(&pool, 0, 10_000).await;
+    let fake = Fake::new();
+    fake.script(Ok(reply()));
+    fake.set_delay(Duration::from_millis(500));
+    let ai = service(&pool, &fake);
+    let call = tokio::spawn(async move { ask(&ai, user).await });
+    while fake.calls() == 0 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    credits::remove(&pool, user, topup, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(call.await.unwrap().unwrap(), "hello");
 }

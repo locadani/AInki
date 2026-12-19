@@ -31,7 +31,7 @@ An invite-only web app where you make cards with AI, typed or spoken, and study 
 - **Cards.** The built-in "Language" note type has Word, Translation and Explanation, and makes two cards, one in each direction. Write them by hand, search, edit and delete.
 - **Cards with AI.** The add screen has a Word field (required, may be misspelled or misheard) and an optional Sentence field. Each can be typed or spoken: a mic fills only its own field, the recording is transcribed and thrown away. The model checks the word against the sentence, the cards are shown for you to check, edit, change by chat with the AI (going back to any earlier version) or save.
 - **Study.** FSRS scheduling with Again, Hard, Good and Easy, new and review limits per day.
-- **AI limits and costs.** Every AI call is checked against the user's limit first and recorded with its cost afterwards, also when the card is later discarded. The price of each model is in `config/prices.toml`. A daily limit is a twentieth of the monthly one.
+- **AI limits and costs.** Every AI call is checked against the user's limit first and recorded with its cost afterwards, also when the card is later discarded. The price of each model is in `config/prices.toml`. A daily limit is a twentieth of the monthly one. When the allowance is used up, credits the admin has given by hand pay for the rest.
 - **Export.** A deck can be exported as an Anki file (`.apkg`).
 - **Admin.** Under "Admin" on the account screen: invitations, users with their spending and limit, reset links, the standard prompt for AI cards, extra instructions for each learning language, and the feedback users send.
 - **Languages.** The app is in English, Italian, German and Turkish.

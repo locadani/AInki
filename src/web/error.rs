@@ -34,6 +34,7 @@ impl IntoResponse for ApiError {
             Error::BadPromptFile => (StatusCode::BAD_REQUEST, "bad_prompt_file"),
             Error::NothingHeard => (StatusCode::BAD_REQUEST, "nothing_heard"),
             Error::Invalid => (StatusCode::BAD_REQUEST, "failed"),
+            Error::PastDay => (StatusCode::BAD_REQUEST, "bad_date"),
             Error::DeadLink => (StatusCode::GONE, "dead_link"),
             Error::WordProblem { .. } => (StatusCode::UNPROCESSABLE_ENTITY, "word_problem"),
             Error::AiSilent => (StatusCode::BAD_GATEWAY, "ai_silent"),

@@ -440,7 +440,7 @@ async fn the_user_page_over_http(pool: PgPool) {
         json!({
             "username": "anna", "suspended": false, "last_seen_at": null,
             "own_limit_micros": null, "default_limit_micros": 1_000_000,
-            "month": 0, "today": 0,
+            "month": 0, "today": 0, "credits": 0, "topups": [],
         })
     );
     let unknown = format!("/api/admin/users/{}", Uuid::from_u128(0x5eed));
@@ -895,6 +895,16 @@ async fn core_functions_refuse_whoever_is_not_the_admin(pool: PgPool) {
             .unwrap_err()
     ));
     assert!(nope(admin::reset_link(&pool, anna, bea).await.unwrap_err()));
+    assert!(nope(
+        admin::add_topup(&pool, anna, bea, 1, None, "", Utc::now())
+            .await
+            .unwrap_err()
+    ));
+    assert!(nope(
+        admin::remove_topup(&pool, anna, bea, Uuid::from_u128(1), Utc::now())
+            .await
+            .unwrap_err()
+    ));
     let id = "0".repeat(64);
     assert!(nope(
         admin::new_invite_link(&pool, anna, &id).await.unwrap_err()
@@ -949,4 +959,77 @@ async fn reactivating_also_ends_leftover_sessions(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(sessions, 0);
+}
+
+#[sqlx::test]
+async fn a_top_up_is_added_listed_and_removed(pool: PgPool) {
+    let (mut boss, _) = make_admin(&pool).await;
+    let (_, anna) = user(&pool, "anna").await;
+    let page = format!("/api/admin/users/{anna}");
+    let form = json!({"micros": 5_000_000, "last_day": null, "note": " PayPal "});
+    let (status, body) = boss.post(&format!("{page}/topups"), form).await;
+    assert_eq!(status, 200, "{body}");
+
+    let (_, seen) = boss.get(&page).await;
+    assert_eq!(seen["credits"], 5_000_000);
+    assert_eq!(seen["topups"][0]["state"], "active");
+    assert_eq!(seen["topups"][0]["note"], "PayPal");
+
+    let id = seen["topups"][0]["id"].as_str().unwrap();
+    let (status, body) = boss.delete(&format!("{page}/topups/{id}"), json!({})).await;
+    assert_eq!(status, 200, "{body}");
+    let (_, seen) = boss.get(&page).await;
+    assert_eq!(seen["credits"], 0);
+    assert_eq!(seen["topups"][0]["state"], "removed");
+}
+
+#[sqlx::test]
+async fn a_bad_top_up_is_refused(pool: PgPool) {
+    let (_, boss) = make_admin(&pool).await;
+    let (_, anna) = user(&pool, "anna").await;
+    let now: DateTime<Utc> = "2026-12-19T12:00:00Z".parse().unwrap();
+    let day = |text: &str| Some(text.parse::<NaiveDate>().unwrap());
+    let add = async |who, micros, last_day, note: &str| {
+        admin::add_topup(&pool, boss, who, micros, last_day, note, now).await
+    };
+    for micros in [0, -1] {
+        assert!(matches!(
+            add(anna, micros, None, "").await,
+            Err(anki::core::Error::Invalid)
+        ));
+    }
+    assert!(matches!(
+        add(anna, 1, day("2026-12-18"), "").await,
+        Err(anki::core::Error::PastDay)
+    ));
+    assert!(matches!(
+        add(anna, 1, None, &"x".repeat(501)).await,
+        Err(anki::core::Error::Invalid)
+    ));
+    assert!(matches!(
+        add(Uuid::from_u128(0x5eed), 1, None, "").await,
+        Err(anki::core::Error::NotFound)
+    ));
+    add(anna, 1, day("2026-12-19"), &"x".repeat(500))
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+async fn a_top_up_is_removed_only_from_its_owner(pool: PgPool) {
+    let (mut boss, boss_id) = make_admin(&pool).await;
+    let (_, anna) = user(&pool, "anna").await;
+    let (_, bea) = user(&pool, "bea").await;
+    let id = admin::add_topup(&pool, boss_id, anna, 500, None, "", Utc::now())
+        .await
+        .unwrap();
+    let (status, body) = boss
+        .delete(&format!("/api/admin/users/{bea}/topups/{id}"), json!({}))
+        .await;
+    assert_eq!(
+        (status.as_u16(), body),
+        (404, json!({"error": "not_found"}))
+    );
+    let (_, seen) = boss.get(&format!("/api/admin/users/{anna}")).await;
+    assert_eq!(seen["credits"], 500);
 }

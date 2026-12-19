@@ -3,6 +3,7 @@
 pub mod admin;
 pub mod ai;
 pub mod cards_ai;
+pub mod credits;
 pub mod db;
 pub mod decks;
 mod error;

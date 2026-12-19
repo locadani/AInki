@@ -6,6 +6,7 @@ use axum::{
     http::HeaderMap,
     routing::{get, post},
 };
+use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -14,12 +15,13 @@ use super::{
     extract::Json,
     session::{self, AuthUser, CookieHeader},
 };
-use crate::{AppState, core, core::users};
+use crate::{AppState, core, core::limits, core::users};
 
 pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/me", get(me).patch(change))
         .route("/me/password", post(change_password))
+        .route("/me/allowance", get(allowance))
 }
 
 /// The app asks this when it opens, which is when the cookie gets renewed: the
@@ -41,6 +43,15 @@ async fn change(
 ) -> Result<axum::Json<Value>, ApiError> {
     users::update(&state.pool, user.id, changes).await?;
     Ok(axum::Json(json!({})))
+}
+
+/// What is left of the free allowance, and of the credits.
+async fn allowance(
+    user: AuthUser,
+    State(state): State<AppState>,
+) -> Result<axum::Json<limits::Allowance>, ApiError> {
+    let allowance = limits::allowance(&state.pool, user.id, Utc::now()).await?;
+    Ok(axum::Json(allowance))
 }
 
 #[derive(Deserialize)]

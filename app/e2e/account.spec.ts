@@ -353,3 +353,29 @@ test('feedback emptied before the session ends does not bring older text back', 
 	await button(page, 'Send feedback').click();
 	await expect(field(page, 'Your message')).toHaveValue('');
 });
+
+test('the account screen shows the allowance, and the credits when there are any', async ({
+	page
+}) => {
+	const username = await join(page);
+	// A limit of their own: another test changes the default while this one runs.
+	sql(`update users set monthly_limit_micros = 1000000 where username = '${username}'`);
+	await openAccount(page);
+	await expect(page.getByText('$1.00 of $1.00 left', { exact: true })).toBeVisible();
+	await expect(page.getByText('$0.05 of $0.05 left', { exact: true })).toBeVisible();
+	await expect(button(page, 'Credit details')).toHaveCount(0);
+
+	sql(
+		`insert into topups (user_id, amount_micros, added_at, note)
+		 select id, 5000000, now(), 'secret' from users where username = '${username}'`
+	);
+	await page.reload();
+
+	await expect(page.getByText('$5.00', { exact: true })).toBeVisible();
+	await button(page, 'Credit details').click();
+	const popup = page.getByRole('dialog', { name: 'Your credits', exact: true });
+	await expect(popup.getByText('No expiry', { exact: true })).toBeVisible();
+	await expect(popup.getByText('secret')).toHaveCount(0);
+	await button(page, 'OK').click();
+	await expect(popup).toHaveCount(0);
+});

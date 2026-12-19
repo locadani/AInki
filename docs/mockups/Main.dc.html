@@ -160,8 +160,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <div style="flex:1;min-height:0;overflow:auto;padding:4px 16px 24px;display:flex;flex-direction:column;gap:14px">
 <div style="font-size:14px;color:{{ uColor }}">{{ uStatus }}</div>
 <div style="background:#fff;border:1px solid #dde2ea;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
-<div style="display:flex;justify-content:space-between;gap:12px"><span>This month</span><b>{{ uSpent }} of {{ uLimit }}</b></div>
-<div style="display:flex;justify-content:space-between;gap:12px"><span>Today</span><b>{{ uToday }} of {{ uDaily }}</b></div></div>
+<div style="display:flex;justify-content:space-between;gap:12px"><span>Free this month</span><b>{{ uSpent }} of {{ uLimit }}</b></div>
+<div style="display:flex;justify-content:space-between;gap:12px"><span>Free today</span><b>{{ uToday }} of {{ uDaily }}</b></div>
+<div style="display:flex;justify-content:space-between;gap:12px"><span>Credits left</span><b>{{ uCredits }}</b></div></div>
+<sc-for list="{{ uTopups }}" as="t" hint-placeholder-count="2"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">{{ t.title }}</b><span style="font-size:13px;color:#56627a">{{ t.detail }}</span><sc-if value="{{ t.hasNote }}" hint-placeholder-val="{{ true }}"><span style="font-size:13px;font-style:italic">{{ t.note }}</span></sc-if></div><sc-if value="{{ t.active }}" hint-placeholder-val="{{ true }}"><div style="flex:none;width:110px"><dc-import name="Button" label="Remove" kind="dangerOutline" on-press="{{ t.remove }}" hint-size="100%,52px"></dc-import></div></sc-if></div></sc-for>
+<sc-if value="{{ hasOldTopups }}" hint-placeholder-val="{{ true }}"><dc-import name="Button" label="{{ oldTopupsLabel }}" kind="secondary" on-press="{{ toggleOldTopups }}" hint-size="100%,52px"></dc-import></sc-if>
+<dc-import name="Button" label="Add credits" on-press="{{ askTopup }}" hint-size="100%,52px"></dc-import>
+<div style="border-top:1px solid #e3e7ee;margin-top:4px"></div>
 <dc-import name="Field" label="Monthly limit ($)" type="decimal" placeholder="{{ defaultHint }}" hint="Leave empty to use the default." value="{{ uLimitText }}" on-change="{{ setLimit }}" hint-size="100%,80px"></dc-import>
 <div style="font-size:14px;color:#56627a;margin-top:-6px">Daily limit: {{ uDaily }} (5% of the month)</div>
 <div><dc-import name="SaveButton" current="{{ limitNow }}" saved="{{ limitSavedValue }}" on-save="{{ saveLimit }}" label="Save limit" hint-size="100%,56px"></dc-import></div>
@@ -233,6 +238,12 @@ Word: %s</div>
 <sc-if value="{{ isAccount }}" hint-placeholder-val="{{ false }}">
 <dc-import name="ScreenHeader" title="Account" back-label="Back to decks" on-back="{{ home }}" hint-size="100%,64px"></dc-import>
 <div style="flex:1;min-height:0;overflow:auto;padding:8px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="background:#fff;border:1px solid #dde2ea;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;justify-content:space-between;gap:12px"><span>Free this month</span><b>$0.80 of $1.00 left</b></div>
+<div style="display:flex;justify-content:space-between;gap:12px"><span>Free today</span><b>$0.05 of $0.05 left</b></div>
+<div style="border-top:1px solid #e3e7ee"></div>
+<div style="display:flex;justify-content:space-between;gap:12px"><span>Credits</span><b>$4.60</b></div>
+<dc-import name="Button" label="Credit details" kind="secondary" on-press="{{ showCredits }}" hint-size="100%,52px"></dc-import></div>
 <div style="position:relative;display:flex;flex-direction:column;gap:2px;font-weight:700;font-size:15px"><span style="display:flex;align-items:center">New day starts at<button onClick="{{ tipDay }}" aria-label="What is New day starts at?" style="position:relative;z-index:2;flex:none;width:44px;height:44px;margin-left:-6px;background:transparent;color:#56627a;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg></button></span>
 <select aria-label="New day starts at" value="{{ dayStart }}" onChange="{{ setDayStart }}" style="box-sizing:border-box;width:100%;height:48px;border-radius:12px;border:1.5px solid #c9d0dc;background:#fff;color:#14213d;font-size:16px;font-weight:400;padding:0 12px"><option value="00:00">00:00</option><option value="01:00">01:00</option><option value="02:00">02:00</option><option value="03:00">03:00</option><option value="04:00">04:00</option><option value="05:00">05:00</option><option value="06:00">06:00</option><option value="07:00">07:00</option><option value="08:00">08:00</option><option value="09:00">09:00</option><option value="10:00">10:00</option><option value="11:00">11:00</option><option value="12:00">12:00</option><option value="13:00">13:00</option><option value="14:00">14:00</option><option value="15:00">15:00</option><option value="16:00">16:00</option><option value="17:00">17:00</option><option value="18:00">18:00</option><option value="19:00">19:00</option><option value="20:00">20:00</option><option value="21:00">21:00</option><option value="22:00">22:00</option><option value="23:00">23:00</option></select>
 <sc-if value="{{ showDay }}" hint-placeholder-val="{{ false }}"><div role="tooltip" style="position:absolute;left:0;right:0;top:44px;z-index:3;padding:10px 12px;border-radius:10px;background:#14213d;color:#fff;font-size:13px;font-weight:400;line-height:1.45">The hour when your daily new cards and reviews start again. With 04:00, studying after midnight still counts for the day before.</div></sc-if></div>
@@ -313,7 +324,7 @@ const source = s.source || (start === 'manual' || start === 'emptyFields' ? 'man
 const deckKey = s.deck || 'Turkish';
 const done = s.done || (start === 'studyDone' || start === 'nothingDue' ? { Turkish: true } : {});
 const answered = s.answered === undefined ? start === 'answer' : s.answered;
-const go = (x, more) => () => this.setState(Object.assign({ history: null, look: null, edit: null, message: '', waiting: '', toast: false, screen: x, tip: null, saved: false, editing: false, popup: null, menu: false, exported: false, recording: false, resetLink: false, limitDraft: null, resetCopied: false, limitSaved: false, promptNote: '' }, more || {}));
+const go = (x, more) => () => this.setState(Object.assign({ history: null, look: null, edit: null, message: '', waiting: '', toast: false, screen: x, tip: null, saved: false, editing: false, popup: null, menu: false, exported: false, recording: false, resetLink: false, limitDraft: null, oldTopups: false, resetCopied: false, limitSaved: false, promptNote: '' }, more || {}));
 const text = s.text === undefined ? (start === 'aiSilent' ? 'kitap' : '') : s.text;
 const editing = s.editing === undefined ? start === 'emptyFields' : s.editing;
 const ex = 'Masa-da-ki kitab-ı gör-dü-n mü?\nHai visto il libro sul tavolo?\nmasa (tavolo) + -da (su) + -ki (che sta). kitap diventa kitab- davanti a vocale e -ı segna l’oggetto. gör- (vedere) + -dü (passato) + -n (tu); mü fa la domanda.';
@@ -332,7 +343,7 @@ const cfg = Object.assign({}, cfgSaved, s.cfg);
 const fields = {};
 Object.keys(cfg).forEach((k) => { fields['show_' + k] = s.tip === k; fields['tip_' + k] = () => this.setState({ tip: s.tip === k ? null : k }); fields[k] = cfg[k]; fields['set_' + k] = (e) => this.setState({ cfg: Object.assign({}, cfg, { [k]: e.target.value }) }); });
 const people = s.people || [
-{ id: 'marco', name: 'Marco', seen: 'Used today', rank: 0, months: { '2026-10': 2.75, '2026-11': 3.9, '2026-12': 1.84 }, todaySpent: 0.12, limit: '5.00' },
+{ id: 'marco', name: 'Marco', seen: 'Used today', rank: 0, months: { '2026-10': 2.75, '2026-11': 3.9, '2026-12': 1.84 }, todaySpent: 0.12, limit: '5.00', topups: [{ added: '1 Dec 2026', amount: 5, left: 2.6, until: '', note: 'Paid €5 by PayPal' }, { added: '10 Nov 2026', amount: 2, left: 2, until: '31 Jan 2027', note: 'Gift for testing the app' }, { added: '3 Oct 2026', amount: 3, left: 1.2, until: '30 Nov 2026', expired: true }, { added: '12 Sep 2026', amount: 2, left: 0, until: '' }] },
 { id: 'elif', name: 'Elif', seen: 'Used yesterday', rank: 1, months: { '2026-10': 1.2, '2026-11': 4.65, '2026-12': 4.1 }, todaySpent: 0, limit: '5.00' },
 { id: 'lukas', name: 'Lukas', seen: 'Last used 8 December', rank: 6, months: { '2026-10': 0, '2026-11': 1.1, '2026-12': 0.35 }, todaySpent: 0, limit: '' },
 { id: 'anna', name: 'Anna', seen: 'Last used 2 November', rank: 42, months: { '2026-10': 2.2, '2026-11': 0.6, '2026-12': 0 }, todaySpent: 0, limit: '5.00', suspended: true }];
@@ -341,6 +352,7 @@ const u = people.find((x) => x.id === (s.userId || 'marco'));
 const fallback = s.defaultLimit ?? '1.00';
 const limitOf = (x) => x.limit || fallback;
 const limitText = typeof s.limitDraft === 'string' ? s.limitDraft : u.limit;
+const isActive = (t) => !t.removed && !t.expired && t.left > 0;
 const statusOf = (x) => (x.suspended ? 'Suspended' : x.seen);
 const colorOf = (x) => (x.suspended ? '#b42318' : '#56627a');
 const change = (patch, more) => this.setState(Object.assign({ people: people.map((x) => (x.id === u.id ? Object.assign({}, x, patch) : x)) }, more || {}));
@@ -411,6 +423,17 @@ setLimit: (e) => this.setState({ limitDraft: e.target.value.replace(/[^0-9.]/g, 
 saveLimit: () => change({ limit: limitText }, { limitSaved: true, limitDraft: null }), limitSaved: !!s.limitSaved,
 hasReset: !!s.resetLink, makeReset: () => this.setState({ resetLink: true, resetCopied: false }),
 uActive: !u.suspended, uSuspended: !!u.suspended,
+uCredits: money((u.topups || []).filter(isActive).reduce((a, t) => a + t.left, 0)),
+uTopups: (u.topups || []).map((t, i) => ({ active: isActive(t), title: money(t.amount) + ' on ' + t.added, detail: t.removed ? 'Removed, ' + money(t.amount - t.left) + ' used' : t.expired ? 'Expired ' + t.until + ', ' + money(t.left) + ' unused' : !t.left ? 'Used up' : money(t.left) + ' left, ' + (t.until ? 'until ' + t.until : 'no expiry'), note: t.note || '', hasNote: !!t.note, remove: () => this.setState({ popup: 'removeTopup', topupAt: i }) })).filter((t) => t.active || s.oldTopups),
+hasOldTopups: (u.topups || []).some((t) => !isActive(t)), oldTopupsLabel: s.oldTopups ? 'Hide old top-ups' : 'Show old top-ups', toggleOldTopups: () => this.setState({ oldTopups: !s.oldTopups }),
+askTopup: () => this.setState({ popup: 'topup', topupAmount: '', topupUntil: '', topupNote: '' }),
+topupAmount: s.topupAmount || '', setTopupAmount: (e) => this.setState({ topupAmount: e.target.value.replace(/[^0-9.]/g, '') }),
+topupUntil: s.topupUntil || '', setTopupUntil: (e) => this.setState({ topupUntil: e.target.value }),
+topupNote: s.topupNote || '', setTopupNote: (e) => this.setState({ topupNote: e.target.value }),
+addTopup: () => { const n = Number(s.topupAmount); if (!n) return; change({ topups: [{ added: '14 Dec 2026', amount: n, left: n, until: s.topupUntil ? fmt(Date.parse(s.topupUntil), { day: 'numeric', month: 'short', year: 'numeric' }) : '', note: (s.topupNote || '').trim() }].concat(u.topups || []) }, { popup: null }); },
+removeNote: ((u.topups || [])[s.topupAt] || {}).note || '',
+removeLeft: money(((u.topups || [])[s.topupAt] || {}).left), removeTopup: () => change({ topups: (u.topups || []).map((t, i) => (i === s.topupAt ? Object.assign({}, t, { removed: true }) : t)) }, { popup: null }),
+showCredits: () => this.setState({ popup: 'credits' }),
 popSuspend: s.popup === 'suspend', askSuspend: () => this.setState({ popup: 'suspend' }), suspend: () => change({ suspended: true }, { popup: null }), reactivate: () => change({ suspended: false }),
 popUpload: s.popup === 'upload', askUpload: () => this.setState({ popup: 'upload', promptNote: '' }), upload: () => this.setState({ popup: null, promptNote: 'New prompt uploaded' }),
 downloadPrompt: () => this.setState({ promptNote: 'Prompt downloaded' }), hasPromptNote: !!s.promptNote, promptNote: s.promptNote || '',
@@ -537,6 +560,9 @@ delete: ask('Delete this card?', 'Both directions are deleted.', 'Delete', v.con
 rename: ask('Rename deck', '', 'Rename', v.doRename, { fields: [{ label: 'Deck name', hideLabel: true, value: v.renameText, onChange: v.setRename }] }),
 deleteDeck: ask('Delete ' + v.deck + '?', deckKey === 'Turkish' ? 'The decks inside it (' + ['Verbs', 'Food'].filter((n) => !gone[n]).map(nameOf).join(', ') + ') and all their cards are deleted too.' : 'The deck and all its cards are deleted.', 'Delete', v.doDeleteDeck, { danger: true }),
 suspend: ask('Suspend ' + v.uName + '?', 'They can no longer use the app. Their cards and spending records are kept, and you can reactivate them.', 'Suspend', v.suspend, { danger: true }),
+topup: ask('Add credits', '', 'Add', v.addTopup, { fields: [{ label: 'Amount ($)', type: 'decimal', value: v.topupAmount, onChange: v.setTopupAmount }, { label: 'Last day (optional)', type: 'date', value: v.topupUntil, onChange: v.setTopupUntil }, { label: 'Note (optional, only you see it)', type: 'textarea', rows: 3, value: v.topupNote, onChange: v.setTopupNote }] }),
+removeTopup: ask('Remove this top-up?', 'The ' + v.removeLeft + ' left of it can no longer be used.' + (v.removeNote ? '\n\nNote: ' + v.removeNote : ''), 'Remove', v.removeTopup, { danger: true }),
+credits: info('Your credits', '', [{ label: 'Until 31 Jan 2027', value: '$2.00' }, { label: 'No expiry', value: '$2.60' }, { label: 'Total', value: '$4.60' }]),
 upload: ask('Replace the prompt?', 'The file you choose is used for every new card, for all users.', 'Choose file', v.upload),
 limit: info('Daily AI limit reached', 'AI cards are available again tomorrow. You can still study and write cards yourself.', [{ label: 'Used today', value: '$0.25' }, { label: 'Left today', value: '$0.00' }, { label: 'Used this month', value: '$1.84' }, { label: 'Left this month', value: '$3.16' }]),
 word: info('Problem with the word', 'We could not work out “ktiapx”. Check the spelling, or say the word again.'),
