@@ -170,6 +170,35 @@ test('the invitations are listed, filtered and extended', async ({ page, browser
 	expect(sql(`select expires_at > now() from links where ${where}`)).toBe('t');
 });
 
+test('a pending invitation gets a new link and is revoked', async ({ page, browser }) => {
+	await admin(page);
+	await button(page, 'Invite a user').click();
+	await field(page, 'Name').fill('Revoke Me');
+	await button(page, 'Create invitation').click();
+	const url = page.locator('.url');
+	const first = await url.innerText();
+
+	const mine = page.getByRole('listitem').filter({ hasText: 'Revoke Me' });
+	await mine.getByRole('button', { name: 'New link' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'New link' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(url).not.toHaveText(first);
+	const second = await url.innerText();
+
+	const { page: guest } = await another(browser);
+	await guest.goto(first);
+	await expect(text(guest, 'This link no longer works. Ask for a new one.')).toBeVisible();
+	await guest.goto(second);
+	await expect(heading(guest, 'Welcome, Revoke Me')).toBeVisible();
+
+	await mine.getByRole('button', { name: 'Revoke' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Revoke' }).click();
+	await expect(mine).toHaveCount(0);
+	await expect(url).toHaveCount(0);
+	await guest.reload();
+	await expect(text(guest, 'This link no longer works. Ask for a new one.')).toBeVisible();
+});
+
 test('the user list is searched, filtered and ordered', async ({ page, browser }) => {
 	await admin(page);
 	const first = await invited(page, browser);

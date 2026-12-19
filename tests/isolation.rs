@@ -204,6 +204,16 @@ fn admin_routes(someone: &str) -> Vec<(Method, String, Option<Value>)> {
             Some(json!({"name": "Anna", "days": 1})),
         ),
         (
+            Method::POST,
+            format!("/api/admin/invites/{}/new-link", "0".repeat(64)),
+            None,
+        ),
+        (
+            Method::DELETE,
+            format!("/api/admin/invites/{}", "0".repeat(64)),
+            None,
+        ),
+        (
             Method::GET,
             "/api/admin/users?from=2026-03-01&to=2026-03-02".into(),
             None,

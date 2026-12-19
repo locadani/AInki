@@ -33,6 +33,8 @@ pub(super) async fn check_admin(db: impl PgExecutor<'_>, admin_id: Uuid) -> Resu
 
 #[derive(Debug, Serialize)]
 pub struct Invite {
+    /// The id the list shows.
+    pub id: String,
     pub token: String,
     pub expires_at: DateTime<Utc>,
 }
@@ -48,14 +50,34 @@ pub async fn invite(pool: &PgPool, admin_id: Uuid, name: &str, days: i64) -> Res
         .bind(token::digest(&token))
         .fetch_one(pool)
         .await?;
-    Ok(Invite { token, expires_at })
+    Ok(Invite {
+        id: invite_id(&token),
+        token,
+        expires_at,
+    })
+}
+
+/// The hex of the token's digest.
+fn invite_id(token: &str) -> String {
+    token::digest(token)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Anything else would make the database's `decode` fail.
+fn check_invite_id(id: &str) -> Result<()> {
+    if id.len() != 64 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(Error::NotFound);
+    }
+    Ok(())
 }
 
 /// One invitation in the admin's list. Its link is not here: only a digest of
 /// it is kept.
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct InviteRow {
-    /// Names the invitation to extend.
+    /// Names the invitation to act on.
     pub id: String,
     /// Whom it is for. Invitations made before names have none.
     pub name: Option<String>,
@@ -109,9 +131,7 @@ pub async fn extend_invite(
     if !(MIN_INVITE_DAYS..=MAX_INVITE_DAYS).contains(&days) {
         return Err(Error::Invalid);
     }
-    if id.len() != 64 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(Error::NotFound);
-    }
+    check_invite_id(id)?;
     let days = i32::try_from(days).map_err(|_| Error::Invalid)?;
     sqlx::query_scalar(
         "update links set expires_at = greatest(expires_at, now()) + make_interval(days => $2)
@@ -123,6 +143,47 @@ pub async fn extend_invite(
     .fetch_optional(pool)
     .await?
     .ok_or(Error::NotFound)
+}
+
+/// Gives a pending invitation a new link, with the same name and expiry. The
+/// old link stops working: only its digest was kept, so it cannot be shown again.
+pub async fn new_invite_link(pool: &PgPool, admin_id: Uuid, id: &str) -> Result<Invite> {
+    check_admin(pool, admin_id).await?;
+    check_invite_id(id)?;
+    let token = token::new();
+    let expires_at = sqlx::query_scalar(
+        "update links set token_hash = $2
+         where token_hash = decode($1, 'hex') and kind = 'invite' and used_at is null
+             and expires_at > now()
+         returning expires_at",
+    )
+    .bind(id)
+    .bind(token::digest(&token))
+    .fetch_optional(pool)
+    .await?
+    .ok_or(Error::NotFound)?;
+    Ok(Invite {
+        id: invite_id(&token),
+        token,
+        expires_at,
+    })
+}
+
+/// Deletes an invitation that has not been accepted, so its link stops working.
+pub async fn revoke_invite(pool: &PgPool, admin_id: Uuid, id: &str) -> Result<()> {
+    check_admin(pool, admin_id).await?;
+    check_invite_id(id)?;
+    let done = sqlx::query(
+        "delete from links
+         where token_hash = decode($1, 'hex') and kind = 'invite' and used_at is null",
+    )
+    .bind(id)
+    .execute(pool)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(Error::NotFound);
+    }
+    Ok(())
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]

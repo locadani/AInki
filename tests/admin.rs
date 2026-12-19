@@ -123,6 +123,80 @@ async fn an_invitation_carries_its_name(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_new_link_replaces_the_old_one_of_a_pending_invitation(pool: PgPool) {
+    let (mut boss, _) = make_admin(&pool).await;
+    let body = json!({"name": "Anna", "days": 3});
+    let (_, made) = boss.post("/api/admin/invites", body).await;
+    let id = made["id"].as_str().unwrap();
+    assert_eq!(boss.get("/api/admin/invites").await.1[0]["id"], id);
+
+    let (status, again) = boss
+        .post(&format!("/api/admin/invites/{id}/new-link"), json!({}))
+        .await;
+    assert_eq!(status, 200, "{again}");
+    assert_eq!(again["expires_at"], made["expires_at"]);
+    let list = boss.get("/api/admin/invites").await.1;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["id"], again["id"]);
+    assert_eq!(list[0]["name"], "Anna");
+
+    let mut guest = Client::new(pool.clone());
+    let old = format!("/api/links/{}", made["token"].as_str().unwrap());
+    assert_eq!(guest.get(&old).await.1, json!({"error": "dead_link"}));
+    let new = format!("/api/links/{}", again["token"].as_str().unwrap());
+    assert_eq!(guest.get(&new).await.0, 200);
+
+    // Not for an expired one, the replaced id, or nonsense.
+    sqlx::query("update links set expires_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for id in [again["id"].as_str().unwrap(), id, "nothing"] {
+        let path = format!("/api/admin/invites/{id}/new-link");
+        assert_eq!(boss.post(&path, json!({})).await.0, 404, "{id}");
+    }
+}
+
+#[sqlx::test]
+async fn a_revoked_invitation_is_gone_and_an_accepted_one_stays(pool: PgPool) {
+    let (mut boss, _) = make_admin(&pool).await;
+    let body = json!({"name": "Anna", "days": 3});
+    let (_, open) = boss.post("/api/admin/invites", body.clone()).await;
+    let (_, old) = boss.post("/api/admin/invites", body.clone()).await;
+    let (_, taken) = boss.post("/api/admin/invites", body).await;
+    let account = links::NewAccount {
+        username: "carla".to_string(),
+        password: PASSWORD.to_string(),
+        app_language: "en".to_string(),
+        time_zone: "UTC".to_string(),
+    };
+    links::accept_invite(&pool, taken["token"].as_str().unwrap(), account)
+        .await
+        .unwrap();
+    sqlx::query("update links set expires_at = now() where encode(token_hash, 'hex') = $1")
+        .bind(old["id"].as_str().unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let path = |made: &Value| format!("/api/admin/invites/{}", made["id"].as_str().unwrap());
+    for made in [&open, &old] {
+        assert_eq!(boss.delete(&path(made), json!({})).await.0, 200);
+        assert_eq!(boss.delete(&path(made), json!({})).await.0, 404);
+    }
+    assert_eq!(boss.delete(&path(&taken), json!({})).await.0, 404);
+    let list = boss.get("/api/admin/invites").await.1;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["id"], taken["id"]);
+
+    let link = format!("/api/links/{}", open["token"].as_str().unwrap());
+    assert_eq!(
+        Client::new(pool.clone()).get(&link).await.1,
+        json!({"error": "dead_link"})
+    );
+}
+
+#[sqlx::test]
 async fn the_invitations_are_listed_by_status_and_extended(pool: PgPool) {
     let (mut boss, _) = make_admin(&pool).await;
     let (_, waiting) = boss
@@ -821,6 +895,13 @@ async fn core_functions_refuse_whoever_is_not_the_admin(pool: PgPool) {
             .unwrap_err()
     ));
     assert!(nope(admin::reset_link(&pool, anna, bea).await.unwrap_err()));
+    let id = "0".repeat(64);
+    assert!(nope(
+        admin::new_invite_link(&pool, anna, &id).await.unwrap_err()
+    ));
+    assert!(nope(
+        admin::revoke_invite(&pool, anna, &id).await.unwrap_err()
+    ));
     assert!(nope(admin::default_limit(&pool, anna).await.unwrap_err()));
     assert!(nope(admin::prompt(&pool, anna).await.unwrap_err()));
     assert!(nope(
