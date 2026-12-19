@@ -12,6 +12,7 @@
 	import SaveButton from '#lib/components/SaveButton.svelte';
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import ShareLink from '#lib/components/ShareLink.svelte';
+	import Topups, { type Topup } from '#lib/components/Topups.svelte';
 	import { dollars, dollarsToMicros, money } from '#lib/format.ts';
 	import { errorText, t } from '#lib/i18n/index.ts';
 	import { once } from '#lib/once.ts';
@@ -23,9 +24,12 @@
 		last_seen_at: string | null;
 		own_limit_micros: number | null;
 		default_limit_micros: number;
-		/** Spent this month and today, in millionths of a dollar. */
+		/** Spent of the free allowance this month and today, in millionths of a dollar. */
 		month: number;
 		today: number;
+		/** What is left of the credits. */
+		credits: number;
+		topups: Topup[];
 	}
 
 	/** The share of the monthly limit that one day may use. */
@@ -46,9 +50,16 @@
 	let asking = $state(false);
 	let askFailure = $state('');
 
+	const read = () => api<User>('GET', `/api/admin/users/${id}`);
+
+	// What was typed as the limit stays.
+	const reload = async () => {
+		user = await read();
+	};
+
 	onMount(async () => {
 		try {
-			user = await api<User>('GET', `/api/admin/users/${id}`);
+			user = await read();
 			savedText = user.own_limit_micros === null ? '' : dollars(user.own_limit_micros);
 			text = savedText;
 		} catch {
@@ -137,7 +148,13 @@
 				<span>{t('user_today')}</span>
 				<b>{t('amount_of', { spent: money(user.today), limit: daily(limit) })}</b>
 			</div>
+			<div>
+				<span>{t('credits_left')}</span>
+				<b>{money(user.credits)}</b>
+			</div>
 		</div>
+		<Topups userId={id ?? ''} topups={user.topups} onchange={reload} />
+		<hr />
 		<Field
 			label={t('monthly_limit')}
 			type="decimal"

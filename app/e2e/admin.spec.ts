@@ -506,3 +506,40 @@ test('feedback is sent from the account screen and read by the admin', async ({
 	});
 	await expect(message.last()).toBeVisible();
 });
+
+test('the admin adds and removes credits', async ({ page, browser }) => {
+	await admin(page);
+	const username = await invited(page, browser);
+	await button(page, 'Users').click();
+	await page.getByRole('button', { name: new RegExp(`^${username}`) }).click();
+	await expect(button(page, 'Show old top-ups')).toHaveCount(0);
+
+	await button(page, 'Add credits').click();
+	await field(page, 'Amount ($)').fill('abc');
+	await button(page, 'Add').click();
+	await expect(alert(page)).toHaveText('Enter an amount like 5.00.');
+	await field(page, 'Amount ($)').fill('5');
+	await field(page, 'Last day (optional)').fill('2000-01-01');
+	await button(page, 'Add').click();
+	await expect(alert(page)).toHaveText('Choose today or a later day.');
+	await field(page, 'Last day (optional)').fill('');
+	await field(page, 'Note (optional, only you see it)').fill('PayPal');
+	await button(page, 'Add').click();
+
+	await expect(dialog(page, 'Add credits')).toHaveCount(0);
+	await expect(text(page, '$5.00 left, no expiry')).toBeVisible();
+	await expect(text(page, 'PayPal')).toBeVisible();
+	await expect(button(page, 'Show old top-ups')).toHaveCount(0);
+
+	await button(page, 'Remove').click();
+	const popup = dialog(page, 'Remove this top-up?');
+	await expect(popup).toContainText('$5.00');
+	await expect(popup).toContainText('Note: PayPal');
+	await popup.getByRole('button', { name: 'Remove', exact: true }).click();
+
+	await expect(text(page, '$5.00 left, no expiry')).toHaveCount(0);
+	await button(page, 'Show old top-ups').click();
+	await expect(text(page, 'Removed, $0.00 used')).toBeVisible();
+	await button(page, 'Hide old top-ups').click();
+	await expect(text(page, 'Removed, $0.00 used')).toHaveCount(0);
+});

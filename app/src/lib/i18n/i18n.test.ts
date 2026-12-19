@@ -24,6 +24,7 @@ const codes = [
 	'password_too_short',
 	'wrong_current_password',
 	'bad_prompt_file',
+	'bad_date',
 	'nothing_heard',
 	'dead_link',
 	'ai_silent',
