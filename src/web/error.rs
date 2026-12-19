@@ -25,6 +25,7 @@ impl IntoResponse for ApiError {
             Error::Suspended => (StatusCode::FORBIDDEN, "suspended"),
             Error::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             Error::UsernameTaken => (StatusCode::CONFLICT, "username_taken"),
+            Error::UsernameIsEmail => (StatusCode::BAD_REQUEST, "username_is_email"),
             Error::DeckNameTaken => (StatusCode::CONFLICT, "deck_name_taken"),
             Error::Stale => (StatusCode::CONFLICT, "stale"),
             Error::EmptyFields => (StatusCode::BAD_REQUEST, "empty_fields"),

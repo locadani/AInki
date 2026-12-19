@@ -18,6 +18,7 @@ const codes = [
 	'not_logged_in',
 	'suspended',
 	'username_taken',
+	'username_is_email',
 	'deck_name_taken',
 	'empty_fields',
 	'password_too_short',

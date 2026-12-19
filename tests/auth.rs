@@ -234,7 +234,7 @@ async fn expired_unknown_and_wrong_kind_links_are_dead(pool: PgPool) {
 async fn a_failed_accept_does_not_use_up_the_invitation(pool: PgPool) {
     user(&pool, "anna").await;
     let token = invite(&pool).await;
-    let mut client = Client::new(pool);
+    let mut client = Client::new(pool.clone());
 
     let mut unknown_language = account("bea", PASSWORD);
     unknown_language["app_language"] = "fr".into();
@@ -246,9 +246,25 @@ async fn a_failed_accept_does_not_use_up_the_invitation(pool: PgPool) {
         ),
         (account("ANNA", PASSWORD), refused(409, "username_taken")),
         (account(&too_long, PASSWORD), refused(400, "failed")),
+        (
+            account(" Bea@example.com ", PASSWORD),
+            refused(400, "username_is_email"),
+        ),
+        (
+            account("bea@mail.example.co.uk", PASSWORD),
+            refused(400, "username_is_email"),
+        ),
         (unknown_language, refused(400, "failed")),
     ] {
         assert_eq!(accept(&mut client, &token, body).await, expected);
+    }
+
+    // An "@" alone does not make an email address.
+    for name in ["@bea", "bea@home", "b@.", "bea.b"] {
+        let token = invite(&pool).await;
+        let mut other = Client::new(pool.clone());
+        let answer = accept(&mut other, &token, account(name, PASSWORD)).await;
+        assert_eq!(answer, done(), "{name}");
     }
 
     // Forty letters and eight characters are still allowed.
