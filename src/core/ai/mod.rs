@@ -16,12 +16,12 @@ use std::{
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 pub use prices::Prices;
 
-use super::{Error, Result, limits};
+use super::{Error, Result, credits, limits};
 
 /// How long a provider has to answer.
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -341,20 +341,30 @@ impl AiService {
             .max_cost_micros(&model, prompt_bytes)
             .ok_or_else(|| Error::Internal(format!("no price for {}", model.model)))?;
         // Written before the call: it stands if no answer ever comes, also if
-        // the server stops in the middle.
-        let row = self.record(&meta, &model, most, now).await?;
+        // the server stops in the middle. What the free allowance does not
+        // cover is taken from the credits.
+        let mut tx = self.pool.begin().await?;
+        let row = self.record(&mut tx, &meta, &model, most, now).await?;
+        let wanted = most - limits.left_today;
+        let drawn = credits::draw(&mut tx, meta.user_id, row, wanted, now).await?;
+        tx.commit().await?;
+        // What neither the allowance nor the credits cover. A call that costs
+        // less than the most gives this up first, then credits.
+        let uncovered = (wanted - drawn).max(0);
 
         match in_time(call).await {
             Ok(reply) => {
                 let cost = cost_of(&self.prices, &model, &reply, most);
                 let transcript = (meta.kind == Kind::Transcription).then_some(&*reply.text);
-                self.settle(meta.user_id, row, cost, transcript).await?;
+                let unused = most - cost - uncovered;
+                self.settle(meta.user_id, row, cost, unused, transcript)
+                    .await?;
                 Ok(reply.text)
             }
             Err(error) => {
                 tracing::warn!("{error}");
                 if let AiError::Refused(_) = error {
-                    self.settle(meta.user_id, row, 0, None).await?;
+                    self.settle(meta.user_id, row, 0, drawn, None).await?;
                 }
                 Err(Error::AiSilent)
             }
@@ -368,6 +378,7 @@ impl AiService {
 
     async fn record(
         &self,
+        tx: &mut PgConnection,
         meta: &Meta,
         model: &ModelId,
         cost: i64,
@@ -390,19 +401,22 @@ impl AiService {
         .bind(meta.deck_id)
         .bind(&meta.subject)
         .bind(cost)
-        .fetch_optional(&self.pool)
+        .fetch_optional(tx)
         .await?
         .ok_or(Error::NotFound)
     }
 
-    /// Replaces the most the call could cost with what it did cost.
+    /// Replaces the most the call could cost with what it did cost, and returns
+    /// the credits it did not need.
     async fn settle(
         &self,
         user_id: Uuid,
         row: Uuid,
         cost: i64,
+        unused_credits: i64,
         subject: Option<&str>,
     ) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
         sqlx::query(
             "update ai_costs set cost_micros = $3, subject = coalesce($4, subject)
              where id = $2 and user_id = $1",
@@ -411,8 +425,10 @@ impl AiService {
         .bind(row)
         .bind(cost)
         .bind(subject)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        credits::give_back(&mut tx, row, unused_credits).await?;
+        tx.commit().await?;
         Ok(())
     }
 }

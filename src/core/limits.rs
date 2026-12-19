@@ -2,13 +2,16 @@
 //! a month is the user's own, else the default one; a day has a twentieth of it.
 //! A month is a calendar month in UTC. A day begins at midnight where the user
 //! is: the hour at which their study day starts has no say.
+//!
+//! What the allowance no longer covers is paid with credits, which have no
+//! limit of their own. What credits paid does not count against the allowance.
 
 use chrono::{DateTime, Datelike, NaiveTime, Utc};
 use serde::Serialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::{Error, Result, time::DayClock};
+use super::{Error, Result, credits, time::DayClock};
 
 /// The daily limit is this part of the monthly one: 5%.
 const DAYS_SHARE: i64 = 20;
@@ -27,7 +30,10 @@ pub struct LimitStatus {
     pub left_today: i64,
     pub used_month: i64,
     pub left_month: i64,
-    /// The limit with nothing left, the month's if both: no call may start.
+    /// What is left of the credits that can be used.
+    pub credits: i64,
+    /// The limit with nothing left, the month's if both, when there are no
+    /// credits either: no call may start.
     #[serde(rename = "period")]
     pub reached: Option<Period>,
 }
@@ -59,10 +65,13 @@ pub async fn status(pool: &PgPool, user_id: Uuid, now: DateTime<Utc>) -> Result<
 
     // Around the 1st, today can begin in the month before this one.
     let (used_today, used_month): (i64, i64) = sqlx::query_as(
-        "select coalesce(sum(cost_micros) filter (where at >= $2), 0)::bigint,
-             coalesce(sum(cost_micros) filter (where at >= $3), 0)::bigint
-         from ai_costs
-         where user_id = $1 and at >= least($2, $3)",
+        "select coalesce(sum(c.cost_micros - d.micros) filter (where c.at >= $2), 0)::bigint,
+             coalesce(sum(c.cost_micros - d.micros) filter (where c.at >= $3), 0)::bigint
+         from ai_costs c
+         cross join lateral (
+             select coalesce(sum(micros), 0) as micros from credit_draws where cost_id = c.id
+         ) d
+         where c.user_id = $1 and c.at >= least($2, $3)",
     )
     .bind(user_id)
     .bind(today)
@@ -70,9 +79,17 @@ pub async fn status(pool: &PgPool, user_id: Uuid, now: DateTime<Utc>) -> Result<
     .fetch_one(pool)
     .await?;
 
-    let left_today = (monthly / DAYS_SHARE - used_today).max(0);
     let left_month = (monthly - used_month).max(0);
-    let reached = if left_month == 0 {
+    let left_today = (monthly / DAYS_SHARE - used_today).clamp(0, left_month);
+    let credits = credits::list(pool, user_id, now)
+        .await?
+        .iter()
+        .filter(|topup| topup.state == credits::State::Active)
+        .map(|topup| topup.left_micros)
+        .sum();
+    let reached = if credits > 0 {
+        None
+    } else if left_month == 0 {
         Some(Period::Month)
     } else if left_today == 0 {
         Some(Period::Day)
@@ -84,6 +101,7 @@ pub async fn status(pool: &PgPool, user_id: Uuid, now: DateTime<Utc>) -> Result<
         left_today,
         used_month,
         left_month,
+        credits,
         reached,
     })
 }
