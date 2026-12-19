@@ -42,7 +42,12 @@ allowance.
 
     19 Dec 2026   $5.00   $4.60 left   no expiry     [Remove]
 
+    [ Show old top-ups ]
     [ Add credits ]      asks: amount, last day (optional)
+
+Only active top-ups are listed: not expired, not used up, not removed. The
+others are hidden until "Show old top-ups" is tapped, and say which of the three
+they are. That button appears only if there are any.
 
 "Free this month" and "today" count only what the allowance paid for. The user
 list keeps showing total cost, whoever paid for it.
