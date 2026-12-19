@@ -67,8 +67,12 @@ list keeps showing total cost, whoever paid for it.
 
 ## How it is kept
 
-- A migration adds the top-ups (user, amount, added at, last day, removed at)
-  and records what each AI call took from which top-up.
+- A migration adds one table, the top-ups (user, amount, added at, last day,
+  removed at), and one column on the AI costs: how much of the call was paid
+  from credits.
+- What is left of each top-up is not stored. It is worked out by going through
+  the calls that used credits, oldest first, and taking each from the top-ups
+  usable at that moment, soonest expiry first.
 - The amount a call reserves before it starts is taken from the allowance
   first, then from credits. When the real cost is known, what was not needed
   goes back, to credits first.
