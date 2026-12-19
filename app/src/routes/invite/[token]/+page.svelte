@@ -47,6 +47,7 @@
 	{#snippet children(refused, name)}
 		<FormScreen title={name ? t('invite_welcome', { name }) : t('invite_title')}>
 			<p>{t('invite_intro')}</p>
+			<p>{t('invite_no_email')}</p>
 			<Field label={t('username')} bind:value={username} autocomplete="username" maxlength={40} />
 			<Field
 				label={t('password')}

@@ -14,6 +14,8 @@ pub enum Error {
     NotFound,
     #[error("username taken")]
     UsernameTaken,
+    #[error("an email address cannot be a username")]
+    UsernameIsEmail,
     #[error("deck name taken")]
     DeckNameTaken,
     #[error("changed elsewhere in the meantime")]

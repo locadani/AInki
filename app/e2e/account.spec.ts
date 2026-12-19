@@ -59,6 +59,9 @@ test('accepting an invitation makes an account and logs in', async ({ page }) =>
 
 	await page.goto(link('invite'));
 	await expect(heading(page, 'Accept your invitation')).toBeVisible();
+	await expect(
+		page.getByText("Don't use your email address as your username or password.")
+	).toBeVisible();
 	await button(page, 'Create account').click();
 	await expect(alert(page)).toHaveText('Fill in all the fields.');
 
@@ -69,6 +72,11 @@ test('accepting an invitation makes an account and logs in', async ({ page }) =>
 	await expect(alert(page)).toHaveText("The passwords don't match.");
 
 	await field(page, 'Repeat password').fill(PASSWORD);
+	await field(page, 'Username').fill('someone@example.com');
+	await button(page, 'Create account').click();
+	await expect(alert(page)).toHaveText("Your username can't be an email address.");
+
+	await field(page, 'Username').fill(taken);
 	await button(page, 'Create account').click();
 	await expect(alert(page)).toHaveText('That username is taken.');
 	await expect(field(page, 'Username')).toHaveValue(taken);

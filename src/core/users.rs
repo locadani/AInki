@@ -42,11 +42,23 @@ pub(super) fn checked_username(username: &str) -> Result<&str> {
     let username = username.trim();
     if username.is_empty() {
         Err(Error::EmptyFields)
+    } else if is_email(username) {
+        Err(Error::UsernameIsEmail)
     } else if username.chars().count() > MAX_USERNAME_CHARS {
         Err(Error::Invalid)
     } else {
         Ok(username)
     }
+}
+
+/// Shaped like `someone@example.com`: something, "@", and a domain with a dot.
+fn is_email(text: &str) -> bool {
+    text.split_once('@').is_some_and(|(local, domain)| {
+        !local.is_empty()
+            && domain
+                .rsplit_once('.')
+                .is_some_and(|(name, ending)| !name.is_empty() && !ending.is_empty())
+    })
 }
 
 pub(super) fn checked_app_language(code: &str) -> Result<&str> {
