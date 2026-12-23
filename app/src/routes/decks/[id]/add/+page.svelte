@@ -151,15 +151,18 @@
 		await make();
 	});
 
+	/** Whether the card is still the screen, for an answer that comes late. */
+	const open = (id: string) => !left && page.state.card === id;
+
 	function keep(id: string, fields: Fields) {
 		found = found.map((note) => (note.id === id ? { ...note, ...fields } : note));
-		history.back();
+		if (open(id)) history.back();
 	}
 
 	function drop(id: string) {
 		found = found.filter((note) => note.id !== id);
 		// With no card left there is no list to go back to.
-		history.go(found.length ? -1 : -2);
+		if (open(id)) history.go(found.length ? -1 : -2);
 	}
 
 	const make = once(async () => {
@@ -247,8 +250,8 @@
 		noteId={opened}
 		backLabel={t('back_to_cards')}
 		onback={() => history.back()}
-		onsaved={(_deck, fields) => keep(opened!, fields)}
-		ondeleted={() => drop(opened!)}
+		onsaved={(_deck, fields, noteId) => keep(noteId, fields)}
+		ondeleted={(_deck, noteId) => drop(noteId)}
 	/>
 {:else if deck && !cards && listing}
 	<div class="same">

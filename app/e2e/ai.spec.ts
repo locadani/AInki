@@ -771,3 +771,55 @@ test('a reload on a card of the list shows the word again', async ({ page }) => 
 	await page.reload();
 	await expect(field(page, 'Word')).toHaveValue('ev');
 });
+
+/** Holds back every change of a note until the returned function is called. */
+async function holdChanges(page: Page): Promise<() => Promise<void>> {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/api/notes/*', async (route) => {
+		if (route.request().method() === 'GET') return route.continue();
+		await held;
+		await route.continue();
+	});
+	return async () => {
+		const answered = page.waitForResponse((response) => response.url().includes('/api/notes/'));
+		release();
+		await answered;
+	};
+}
+
+test('a save answered after the card was left changes its row and nothing else', async ({
+	page
+}) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await rewrite(page, { Translation: 'dimora' });
+	const answer = await holdChanges(page);
+	await button(page, 'Save').click();
+	await button(page, 'Back to the cards').click();
+	await answer();
+	await expect(miniature(page, 'dimora')).toBeVisible();
+	await expect(listed(page)).toBeVisible();
+});
+
+test('a delete answered after the card was left takes its row away', async ({ page }) => {
+	await withEv(page);
+	await button(page, 'Write it yourself').click();
+	await field(page, 'Word').fill('ev');
+	await field(page, 'Translation').fill('dimora');
+	await button(page, 'Done').click();
+	await button(page, 'Save 2 cards').click();
+	await expect(field(page, 'Word')).toHaveValue('');
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	const answer = await holdChanges(page);
+	await button(page, 'Delete card').click();
+	await inDialog(page, 'Delete this card?', 'Delete').click();
+	await page.goBack();
+	await expect(listed(page)).toBeVisible();
+	await answer();
+	await expect(miniature(page, 'casa')).toBeHidden();
+	await expect(miniature(page, 'dimora')).toBeVisible();
+	await expect(listed(page)).toBeVisible();
+});

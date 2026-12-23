@@ -24,10 +24,12 @@
 	}: {
 		noteId: string;
 		backLabel: string;
-		/** Each is given the card's deck: where to go is the screen's to say. */
+		/** Each is given the card's deck: where to go is the screen's to say. A save
+		 * or a delete may be answered after this screen has gone, so they also name
+		 * the card. */
 		onback: (deckId: string) => void;
-		onsaved: (deckId: string, fields: Fields) => void | Promise<void>;
-		ondeleted: (deckId: string) => void | Promise<void>;
+		onsaved: (deckId: string, fields: Fields, noteId: string) => void | Promise<void>;
+		ondeleted: (deckId: string, noteId: string) => void | Promise<void>;
 	} = $props();
 
 	// Given once: another card is another screen.
@@ -80,7 +82,7 @@
 		try {
 			await api('PUT', url, sent);
 			saved = sent;
-			return await onsaved(deckId, sent);
+			return await onsaved(deckId, sent, id);
 		} catch (caught) {
 			failure = code(caught);
 		}
@@ -93,7 +95,7 @@
 		form.failure = '';
 		try {
 			await api('DELETE', url);
-			await ondeleted(deckId);
+			await ondeleted(deckId, id);
 		} catch (caught) {
 			form.failure = code(caught);
 		}
