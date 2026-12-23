@@ -823,3 +823,24 @@ test('a delete answered after the card was left takes its row away', async ({ pa
 	await expect(miniature(page, 'dimora')).toBeVisible();
 	await expect(listed(page)).toBeVisible();
 });
+
+test('the sentence box is as wide as its text needs, up to the whole line', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await adding(page);
+	const sentence = field(page, 'Sentence');
+	const width = async (label: string) => (await field(page, label).boundingBox())!.width;
+	const line = await width('Word');
+	const least = await width('Sentence');
+	expect(least).toBeLessThan(line - 40);
+
+	await sentence.fill('Ev');
+	expect(await width('Sentence')).toBe(least);
+	await sentence.fill('Ev çok büyük ve çok güzel.');
+	expect(await width('Sentence')).toBeGreaterThan(least);
+	expect(await width('Sentence')).toBeLessThanOrEqual(line);
+
+	await sentence.fill('Ev çok büyük ve çok güzel. '.repeat(8));
+	expect(await width('Sentence')).toBe(line);
+	// What does not fit is scrolled to, inside the box.
+	expect(await sentence.evaluate((box) => box.scrollWidth > box.clientWidth)).toBe(true);
+});

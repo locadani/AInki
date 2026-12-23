@@ -334,6 +334,7 @@
 					<Field
 						label={t('sentence')}
 						hideLabel
+						grows
 						placeholder={t('sentence_placeholder')}
 						maxlength={500}
 						autocomplete="off"

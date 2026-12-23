@@ -15,6 +15,7 @@
 		rows = 3,
 		max,
 		readonly = false,
+		grows = false,
 		tip,
 		open = false,
 		ontip
@@ -32,6 +33,9 @@
 		/** The latest date of a `date` field. */
 		max?: string;
 		readonly?: boolean;
+		/** The box is as wide as its placeholder, or its text if that is longer, up
+		 * to the whole line. Only for a box of one line. */
+		grows?: boolean;
 		/** With it, the label has an (i) button that explains the field. */
 		tip?: string;
 		/** Whether the explanation shows; the screen keeps at most one open. */
@@ -72,19 +76,28 @@
 			oninput={typed}
 		></textarea>
 	{:else}
-		<input
-			class="control"
-			aria-label={label}
-			type={inputmode ? 'text' : type}
-			{inputmode}
-			{value}
-			{maxlength}
-			{placeholder}
-			{autocomplete}
-			{max}
-			{readonly}
-			oninput={typed}
-		/>
+		<!-- The two copies of the text, unseen, give a box that grows its width. -->
+		<span
+			class:grows
+			class:whole={!grows}
+			data-placeholder={grows ? placeholder : undefined}
+			data-value={grows ? value : undefined}
+		>
+			<input
+				class="control"
+				aria-label={label}
+				type={inputmode ? 'text' : type}
+				{inputmode}
+				{value}
+				{maxlength}
+				{placeholder}
+				{autocomplete}
+				{max}
+				{readonly}
+				size={grows ? 1 : undefined}
+				oninput={typed}
+			/>
+		</span>
 	{/if}
 	{#if hint}<small>{hint}</small>{/if}
 </label>
@@ -124,6 +137,44 @@
 		font-size: 14px;
 		font-weight: 400;
 		line-height: 1.4;
+	}
+
+	.whole {
+		display: contents;
+	}
+
+	.grows {
+		display: inline-grid;
+		grid-template-columns: minmax(0, max-content);
+		align-self: flex-start;
+		max-width: 100%;
+	}
+
+	.grows > * {
+		grid-area: 1 / 1;
+	}
+
+	/* As the text in the box is set, with room for the caret. */
+	.grows::before,
+	.grows::after {
+		grid-area: 1 / 1;
+		visibility: hidden;
+		box-sizing: border-box;
+		height: 0;
+		overflow: hidden;
+		padding: 0 14px 0 12px;
+		border: 1.5px solid transparent;
+		font-size: 17px;
+		font-weight: 400;
+		white-space: pre;
+	}
+
+	.grows::before {
+		content: attr(data-placeholder);
+	}
+
+	.grows::after {
+		content: attr(data-value);
 	}
 
 	textarea.control {
