@@ -663,3 +663,111 @@ voiceTest('leaving the screen cancels the recording and lets the microphone go',
 	await page.waitForTimeout(500);
 	expect(voice.sent).toHaveLength(0);
 });
+
+/** On the add screen of a deck that has a card with the word "ev". */
+async function withEv(page: Page): Promise<string> {
+	const username = await adding(page);
+	await button(page, 'Write it yourself').click();
+	await field(page, 'Word').fill('ev');
+	await field(page, 'Translation').fill('casa');
+	await button(page, 'Done').click();
+	await button(page, 'Save 2 cards').click();
+	await expect(text(page, '2 cards saved to Turkish')).toBeVisible();
+	return username;
+}
+
+/** How many times the AI was asked for a card from here on. */
+function aiCalls(page: Page): () => number {
+	let calls = 0;
+	page.on('request', (request) => {
+		if (request.url().endsWith('/ai/card')) calls += 1;
+	});
+	return () => calls;
+}
+
+const listed = (page: Page) => heading(page, 'Already in this deck');
+
+test('a word already in the deck is shown before the AI is asked', async ({ page }) => {
+	await withEv(page);
+	const calls = aiCalls(page);
+	await make(page, ' EV ', 'Ev büyük.');
+	await expect(listed(page)).toBeVisible();
+	await expect(miniature(page, 'casa')).toBeVisible();
+
+	await button(page, 'Back to the word').click();
+	await expect(field(page, 'Word')).toHaveValue(' EV ');
+	await expect(field(page, 'Sentence')).toHaveValue('Ev büyük.');
+	// The list is left behind: "back" now leaves the screen.
+	await button(page, 'Make cards').click();
+	await expect(listed(page)).toBeVisible();
+	await page.goBack();
+	await expect(field(page, 'Word')).toHaveValue(' EV ');
+	await page.goBack();
+	await expect(heading(page, 'Decks')).toBeVisible();
+	expect(calls()).toBe(0);
+});
+
+test('a new card is made for a word already in the deck when asked', async ({ page }) => {
+	await withEv(page);
+	const calls = aiCalls(page);
+	await make(page, 'ev');
+	await button(page, 'Make new card').click();
+	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
+	expect(calls()).toBe(1);
+});
+
+test('a card of the list is opened, changed and returned from', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await expect(heading(page, 'Edit card')).toBeVisible();
+	await rewrite(page, { Translation: 'dimora' });
+	await button(page, 'Save').click();
+	await expect(miniature(page, 'dimora')).toBeVisible();
+
+	await miniature(page, 'dimora').click();
+	await button(page, 'Back to the cards').click();
+	await expect(listed(page)).toBeVisible();
+	await miniature(page, 'dimora').click();
+	await page.goBack();
+	await expect(listed(page)).toBeVisible();
+});
+
+test('deleting the last card of the list returns to the word', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await button(page, 'Delete card').click();
+	await inDialog(page, 'Delete this card?', 'Delete').click();
+	await expect(field(page, 'Word')).toHaveValue('ev');
+	await page.goBack();
+	await expect(heading(page, 'Decks')).toBeVisible();
+});
+
+test('a word that cannot be looked for is not sent to the AI', async ({ page }) => {
+	await withEv(page);
+	const calls = aiCalls(page);
+	await page.route('**/notes/same*', (route) => route.abort());
+	await make(page, 'ev');
+	await expect(alert(page)).toHaveText(FAILED);
+	await expect(field(page, 'Word')).toHaveValue('ev');
+	expect(calls()).toBe(0);
+});
+
+test('"Make cards" tapped twice looks for the word once', async ({ page }) => {
+	await withEv(page);
+	await field(page, 'Word').fill('ev');
+	await button(page, 'Make cards').dblclick();
+	await expect(listed(page)).toBeVisible();
+	await page.goBack();
+	await expect(field(page, 'Word')).toHaveValue('ev');
+});
+
+test('a reload on a card of the list shows the word again', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await expect(heading(page, 'Edit card')).toBeVisible();
+	await page.reload();
+	await expect(field(page, 'Word')).toHaveValue('ev');
+});

@@ -1,19 +1,25 @@
-<!-- Adding cards to a deck: what to make them from, then the check of them. -->
+<!--
+	Adding cards to a deck: what to make them from, then the check of them. A word
+	the deck already has is shown first, and its cards can be opened: both are steps
+	of this screen, each an entry of the history, so that "back" leaves one.
+-->
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, api } from '#lib/api.ts';
-	import type { Fields, Proposal } from '#lib/cards.ts';
+	import type { Fields, Note, Proposal } from '#lib/cards.ts';
 	import { latestCard, startByHand, startChat, type Chat } from '#lib/chat.ts';
 	import AiPopup, { hasPopup } from '#lib/components/AiPopup.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import CardChat from '#lib/components/CardChat.svelte';
+	import CardScreen from '#lib/components/CardScreen.svelte';
 	import Failed from '#lib/components/Failed.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import RoundButton from '#lib/components/RoundButton.svelte';
+	import SameWord from '#lib/components/SameWord.svelte';
 	import ScreenHeader from '#lib/components/ScreenHeader.svelte';
 	import type { Deck } from '#lib/decks.ts';
 	import { draft } from '#lib/draft.ts';
@@ -65,8 +71,16 @@
 	let hearing = $state(false);
 	let recording: Recording | null = null;
 	let left = false;
+	/** While the deck is searched for the word. */
+	let checking = $state(false);
 	/** Nothing is typed or tapped while one of these runs. */
-	const busy = $derived(making || hearing);
+	const busy = $derived(checking || making || hearing);
+	/** The cards of the deck that already have the word. */
+	let found = $state<Note[]>([]);
+	// After a reload there is nothing found, and so no list.
+	const listing = $derived(!!page.state.same && found.length > 0);
+	/** The card of the list that is open. */
+	const opened = $derived(found.find((note) => note.id === page.state.card)?.id);
 	/** Whether the last thing done here was saving cards. */
 	let saved = $state(false);
 	/** While a save is on its way: what is typed then would not be sent. */
@@ -103,6 +117,49 @@
 		saved = false;
 		failure = '';
 		check(startByHand());
+	}
+
+	/** Shows the cards that already have the word; without any, makes new ones. */
+	const lookUp = once(async () => {
+		saved = false;
+		failure = '';
+		checking = true;
+		try {
+			const same = await api<Note[]>(
+				'GET',
+				`${url}/notes/same?word=${encodeURIComponent(word.trim())}`
+			);
+			// The screen went while the server was asked.
+			if (left) return;
+			if (same.length) {
+				found = same;
+				await goto('', { shallow: true, state: { same: true } });
+				return;
+			}
+		} catch (caught) {
+			failure = caught instanceof ApiError ? caught.code : 'failed';
+			return;
+		} finally {
+			checking = false;
+		}
+		await make();
+	});
+
+	/** From the list: back to the input, which shows the cards being made. */
+	const makeAnother = once(async () => {
+		history.back();
+		await make();
+	});
+
+	function keep(id: string, fields: Fields) {
+		found = found.map((note) => (note.id === id ? { ...note, ...fields } : note));
+		history.back();
+	}
+
+	function drop(id: string) {
+		found = found.filter((note) => note.id !== id);
+		// With no card left there is no list to go back to.
+		history.go(found.length ? -1 : -2);
 	}
 
 	const make = once(async () => {
@@ -185,6 +242,35 @@
 
 {#if failed}
 	<Failed />
+{:else if opened}
+	<CardScreen
+		noteId={opened}
+		backLabel={t('back_to_cards')}
+		onback={() => history.back()}
+		onsaved={(_deck, fields) => keep(opened!, fields)}
+		ondeleted={() => drop(opened!)}
+	/>
+{:else if deck && !cards && listing}
+	<div class="same">
+		<ScreenHeader
+			title={t('add_to', { name: deck.name })}
+			backLabel={t('back_to_word')}
+			onback={() => history.back()}
+		/>
+		<div class="found">
+			<h2>{t('already_in_deck')}</h2>
+			<p class="explanation">{t('already_in_deck_hint')}</p>
+			{#each found as note (note.id)}
+				<SameWord
+					fields={note}
+					onpress={() => goto('', { shallow: true, state: { same: true, card: note.id } })}
+				/>
+			{/each}
+		</div>
+		<div class="another">
+			<Button label={t('make_new_card')} onpress={makeAnother} />
+		</div>
+	</div>
 {:else if deck && !cards}
 	<ScreenHeader
 		title={t('add_to', { name: deck.name })}
@@ -264,7 +350,7 @@
 			<div class="make">
 				{#if failure}<Notice kind="error" text={errorText(failure)} />{/if}
 				{#if word.trim()}
-					<Button label={t('make_cards')} disabled={busy} onpress={make} />
+					<Button label={t('make_cards')} disabled={busy} onpress={lookUp} />
 				{/if}
 			</div>
 		</div>
@@ -303,6 +389,33 @@
 <style>
 	.saved {
 		margin: 0 16px 12px;
+	}
+
+	/* As tall as the screen, so that only the cards scroll. */
+	.same {
+		display: flex;
+		flex-direction: column;
+		height: 100dvh;
+	}
+
+	.found {
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 12px 16px;
+	}
+
+	h2 {
+		margin: 0;
+		font-size: 22px;
+		line-height: 1.35;
+	}
+
+	.another {
+		padding: 12px 16px 24px;
 	}
 
 	.input {

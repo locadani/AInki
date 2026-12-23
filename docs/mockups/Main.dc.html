@@ -42,8 +42,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <div style="padding:16px 16px 24px"><sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if>
 <dc-import name="Button" label="Create deck" on-press="{{ home }}" hint-size="100%,52px"></dc-import></div></sc-if>
 <sc-if value="{{ isAdd }}" hint-placeholder-val="{{ false }}">
-<dc-import name="ScreenHeader" title="Add to {{ deck }}" back-label="Back to decks" on-back="{{ home }}" hint-size="100%,64px"></dc-import>
+<dc-import name="ScreenHeader" title="Add to {{ deck }}" back-label="{{ addBackLabel }}" on-back="{{ addBack }}" hint-size="100%,64px"></dc-import>
 <sc-if value="{{ saved }}" hint-placeholder-val="{{ false }}"><div style="margin:0 16px 12px"><dc-import name="Notice" text="2 cards saved to {{ deck }}" hint-size="100%,48px"></dc-import></div></sc-if>
+<sc-if value="{{ onSimilarPage }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;min-height:0;overflow:auto;padding:12px 16px;display:flex;flex-direction:column;gap:12px"><p style="margin:0;font-size:22px;line-height:1.35;font-weight:700">Already in this deck</p><p style="margin:0;font-size:15px;line-height:1.5;color:#56627a">Tap a card to open or change it. Make a new card for another meaning.</p><sc-for list="{{ matches }}" as="c" hint-placeholder-count="1"><dc-import name="SameWord" word="{{ c.word }}" translation="{{ c.translation }}" explanation="{{ c.explanation }}" on-press="{{ c.open }}" hint-size="100%,100px"></dc-import></sc-for></div>
+<div style="padding:12px 16px 24px;display:flex;flex-direction:column;gap:10px"><dc-import name="Button" label="Make new card" on-press="{{ makeAnyway }}" hint-size="100%,52px"></dc-import></div></sc-if>
+<sc-if value="{{ offSimilarPage }}" hint-placeholder-val="{{ true }}">
 <sc-if value="{{ recording }}" hint-placeholder-val="{{ false }}">
 <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center">
 <button onClick="{{ stopRec }}" aria-label="Stop recording" style="width:96px;height:96px;border-radius:999px;background:#ffc247;box-shadow:0 0 0 14px #ffc24740;display:flex;align-items:center;justify-content:center"><span style="width:28px;height:28px;border-radius:6px;background:#14213d"></span></button>
@@ -69,7 +73,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <div style="flex:1"></div>
 <div style="padding:0 16px;text-align:center"><sc-if value="{{ hasError }}" hint-placeholder-val="{{ false }}"><dc-import name="Notice" kind="error" text="{{ error }}" hint-size="100%,24px"></dc-import></sc-if>
 </div>
-<div style="padding:16px 16px 24px;text-align:center"><dc-import name="Button" label="Write it yourself" kind="underlined" on-press="{{ manual }}" hint-size="100%,52px"></dc-import></div></sc-if>
+<div style="padding:16px 16px 24px;text-align:center"><dc-import name="Button" label="Write it yourself" kind="underlined" on-press="{{ manual }}" hint-size="100%,52px"></dc-import></div></sc-if></sc-if>
 <sc-if value="{{ isChat }}" hint-placeholder-val="{{ false }}">
 <dc-import name="ScreenHeader" title="{{ chatHeader }}" back-label="{{ chatBackLabel }}" on-back="{{ chatBack }}" hint-size="100%,64px"></dc-import>
 <sc-if value="{{ comparing }}" hint-placeholder-val="{{ false }}">
@@ -299,7 +303,7 @@ class Component extends DCLogic {
 renderVals() {
 const s = this.state || {};
 const start = this.props.start || 'home';
-const alias = { answer: 'study', limit: 'add', wordProblem: 'add', manual: 'preview', studyDone: 'study', nothingDue: 'cards', empty: 'home', loginError: 'login', suspended: 'login', loggedOut: 'login', nameTaken: 'invite', chatEdit: 'preview', chat: 'preview', chatOlder: 'preview', mismatch: 'reset', wrongCurrent: 'account', deckExists: 'new', emptyFields: 'preview', micBlocked: 'add', nothingHeard: 'add', aiSilent: 'add', failed: 'card', badFile: 'adminPrompt', newSubdeck: 'new', deleteParent: 'cards', subdecksOpen: 'home' };
+const alias = { answer: 'study', limit: 'add', wordProblem: 'add', manual: 'preview', studyDone: 'study', nothingDue: 'cards', empty: 'home', loginError: 'login', suspended: 'login', loggedOut: 'login', nameTaken: 'invite', chatEdit: 'preview', chat: 'preview', chatOlder: 'preview', mismatch: 'reset', wrongCurrent: 'account', deckExists: 'new', emptyFields: 'preview', micBlocked: 'add', nothingHeard: 'add', aiSilent: 'add', failed: 'card', badFile: 'adminPrompt', newSubdeck: 'new', deleteParent: 'cards', subdecksOpen: 'home', similarPage: 'add', similarCard: 'card', similarFive: 'add' };
 // Every error message, by example screen.
 const errors = {
 loginError: 'Wrong username or password.',
@@ -324,16 +328,19 @@ const source = s.source || (start === 'manual' || start === 'emptyFields' ? 'man
 const deckKey = s.deck || 'Turkish';
 const done = s.done || (start === 'studyDone' || start === 'nothingDue' ? { Turkish: true } : {});
 const answered = s.answered === undefined ? start === 'answer' : s.answered;
-const go = (x, more) => () => this.setState(Object.assign({ history: null, look: null, edit: null, message: '', waiting: '', toast: false, screen: x, tip: null, saved: false, editing: false, popup: null, menu: false, exported: false, recording: false, resetLink: false, limitDraft: null, oldTopups: false, resetCopied: false, limitSaved: false, promptNote: '' }, more || {}));
+const go = (x, more) => () => this.setState(Object.assign({ history: null, look: null, edit: null, message: '', waiting: '', toast: false, screen: x, similarPage: false, fromList: false, tip: null, saved: false, editing: false, popup: null, menu: false, exported: false, recording: false, resetLink: false, limitDraft: null, oldTopups: false, resetCopied: false, limitSaved: false, promptNote: '' }, more || {}));
 const text = s.text === undefined ? (start === 'aiSilent' ? 'kitap' : '') : s.text;
 const editing = s.editing === undefined ? start === 'emptyFields' : s.editing;
 const ex = 'Masa-da-ki kitab-ı gör-dü-n mü?\nHai visto il libro sul tavolo?\nmasa (tavolo) + -da (su) + -ki (che sta). kitap diventa kitab- davanti a vocale e -ı segna l’oggetto. gör- (vedere) + -dü (passato) + -n (tu); mü fa la domanda.';
-const sample = [['kitap', 'libro'], ['masa', 'tavolo'], ['görmek', 'vedere'], ['ev', 'casa'], ['su', 'acqua'], ['araba', 'macchina']]
-.map((p, i) => ({ id: i, word: p[0], translation: p[1], explanation: i === 0 ? ex : '' }));
-const notes = s.notes || sample;
+const sample = [['kitap', 'libro'], ['masa', 'tavolo'], ['görmek', 'vedere'], ['ev', 'casa'], ['su', 'acqua'], ['araba', 'macchina'], ['yüz', 'faccia']]
+.map((p, i) => ({ id: i, word: p[0], translation: p[1], explanation: i === 0 ? ex : p[0] === 'yüz' ? 'Yüz-üm-ü yıka-dı-m.\nMi sono lavato la faccia.\nyüz (faccia) + -üm (mio) + -ü (oggetto). yıka- (lavare) + -dı (passato) + -m (io).' : p[0] + ' (' + p[1] + ').' }));
+// Five cards for "yüz": the sample's one and four more meanings.
+const five = [['yüz', 'cento', 'Bu kitap yüz lira.\nQuesto libro costa cento lire.'], ['yüz', 'nuota', 'Denizde yüz!\nNuota nel mare!'], ['yüz', 'superficie', 'Suyun yüz-ü sakin.\nLa superficie dell’acqua è calma.'], ['yüz', 'facciata', 'Ev-in ön yüz-ü beyaz.\nLa facciata della casa è bianca.']]
+.map((p, i) => ({ id: 100 + i, word: p[0], translation: p[1], explanation: p[2] + '\n' + p[0] + ' (' + p[1] + ').' }));
+const notes = s.notes || (start === 'similarFive' ? sample.concat(five) : sample);
 const query = s.query || '';
 const shown = notes.filter((n) => (n.word + ' ' + n.translation).toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-const draft = s.draft || (start === 'failed' ? Object.assign({}, sample[0], { translation: 'il libro' }) : sample[0]);
+const draft = s.draft || (start === 'similarCard' ? notes.find((n) => n.word === 'yüz') : start === 'failed' ? Object.assign({}, sample[0], { translation: 'il libro' }) : sample[0]);
 const set = (key) => (e) => this.setState({ draft: Object.assign({}, draft, { [key]: e.target.value }) });
 const gone = s.gone || {};
 const nameOf = (k) => (s.names && s.names[k]) || k;
@@ -402,7 +409,18 @@ const userSort = s.userSort || 'high';
 const cost = (x) => spentIn(x, range[0], range[1]);
 const order = { high: (a, b) => cost(b) - cost(a), low: (a, b) => cost(a) - cost(b), name: (a, b) => a.name.localeCompare(b.name), seen: (a, b) => a.rank - b.rank };
 const listed = people.filter((x) => (userFilter === 'all' || (userFilter === 'suspended') === !!x.suspended) && x.name.toLocaleLowerCase().includes(userQuery.toLocaleLowerCase())).sort(order[userSort]);
+const fromSimilar = start === 'similarPage' || start === 'similarCard' || start === 'similarFive';
+const fromList = s.fromList === undefined ? start === 'similarCard' : s.fromList;
+const target = s.target === undefined ? (fromSimilar ? 'yüz' : '') : s.target;
+const sentence = s.text === undefined && fromSimilar ? 'Bu kitap yüz lira.' : text;
+// The deck's cards with this very word, whatever its capitals.
+const sameAs = (w) => { const typed = w.trim().toLocaleLowerCase('tr'); return typed ? notes.filter((n) => n.word.toLocaleLowerCase('tr') === typed) : []; };
+const make = go('preview', { text: '', target: '', gave: { word: target.trim(), sentence: sentence.trim() }, source: 'given', word: undefined, translation: undefined, explanation: undefined });
+const onSimilarPage = screen === 'add' && (s.similarPage === undefined ? start === 'similarPage' || start === 'similarFive' : s.similarPage);
 const v = Object.assign(fields, {
+matches: (s.matchIds ? s.matchIds.map((i) => notes.find((n) => n.id === i)).filter(Boolean) : sameAs(target)).map((n) => ({ word: n.word, translation: n.translation, explanation: n.explanation, open: go('card', { id: n.id, draft: Object.assign({}, n), fromList: true, matchIds: s.matchIds || sameAs(target).map((x) => x.id), target, text: sentence }) })),
+onSimilarPage, offSimilarPage: !onSimilarPage, makeAnyway: make, fromList,
+addBackLabel: onSimilarPage ? 'Back to the word' : 'Back to decks', addBack: onSimilarPage ? go('add', { target, text: sentence }) : go('home'),
 periods: [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['custom', 'Custom']].map((p) => ({ label: p[1], on: mode === p[0], bg: mode === p[0] ? '#3b36c9' : '#fff', fg: mode === p[0] ? '#fff' : '#14213d', line: mode === p[0] ? '#3b36c9' : '#c9d0dc', pick: () => this.setState({ mode: p[0], offset: 0 }) })),
 stepping: mode !== 'custom', custom: mode === 'custom', periodLabel,
 earlier: () => this.setState({ offset: offset - 1 }), later: () => this.setState({ offset: Math.min(0, offset + 1) }), atLatest: offset === 0, laterFade: offset === 0 ? '0.4' : '1',
@@ -496,14 +514,14 @@ generated: source !== 'manual',
 sourceLine: s.gave ? 'You gave ' + [s.gave.word && 'the word “' + s.gave.word + '”', s.gave.sentence && 'the sentence “' + s.gave.sentence + '”'].filter(Boolean).join(' and ') : 'You gave the word “kitab” and the sentence “Masadaki kitabı gördün mü?”',
 understood: s.gave ? ('Word: ' + s.gave.word + (s.gave.sentence ? ', checked against your sentence, which is the example' : ', with a new example sentence')) : 'Word: kitap (spelling fixed from your sentence), with your sentence as the example',
 recordHint: s.recording === 'word' ? 'Say the word.' : 'Say the sentence.',
-hasInput: !!(s.target || '').trim(),
+hasInput: !!target.trim(),
 listenWord: () => this.setState({ screen: 'add', recording: 'word', saved: false }), listenSentence: () => this.setState({ screen: 'add', recording: 'sentence', saved: false }),
 stopRec: () => this.setState(s.recording === 'word' ? { recording: false, target: 'kitab' } : { recording: false, text: 'Masadaki kitabı gördün mü?' }),
-target: s.target || '', typeTarget: (e) => this.setState({ target: e.target.value }), isPreview: screen === 'preview', isStudy: screen === 'study',
-saved: !!s.saved, newCount: s.added ? 9 : 7, text, hasText: text.length > 0, noText: text.length === 0,
+target, typeTarget: (e) => this.setState({ target: e.target.value }), isPreview: screen === 'preview', isStudy: screen === 'study',
+saved: !!s.saved, newCount: s.added ? 9 : 7, text: sentence, hasText: sentence.length > 0, noText: sentence.length === 0,
 type: (e) => this.setState({ text: e.target.value }),
 home: go('home'), listen: () => this.setState({ screen: 'add', recording: true, saved: false }),
-send: go('preview', { text: '', target: '', gave: { word: (s.target || '').trim(), sentence: text.trim() }, source: 'given', word: undefined, translation: undefined, explanation: undefined }),
+send: () => { const found = sameAs(target); if (!found.length) return make(); go('add', { similarPage: true, matchIds: found.map((n) => n.id), target, text: sentence })(); },
 study: () => (done[deckKey] ? this.setState({ popup: 'nothing' }) : go('study', { answered: false })()),
 rate: () => this.setState({ screen: 'study', answered: false, done: Object.assign({}, done, { [deckKey]: true }) }),
 finished: !!done[deckKey], studying: !done[deckKey],
@@ -537,13 +555,18 @@ const doneEditing = () => { if (writing) { this.setState({ history: [step(edit)]
 const sendMessage = () => { const text = (s.message || '').trim(); if (!text || s.waiting) return; this.setState({ waiting: text, message: '', history }); setTimeout(() => { const explanation = /example/i.test(text) ? fresh : simple; this.setState({ waiting: '', history: history.concat([step(Object.assign({}, latest, { explanation }), { asked: text })]) }); }, 900); };
 const tap = (i) => () => { if (i < history.length - 1) { this.setState({ history, look: i, toast: false }); return; } if (this.closeToast) this.closeToast(); this.setState({ history, toast: true }); const close = () => { clearTimeout(timer); if (typeof document !== 'undefined') document.removeEventListener('click', close, true); this.closeToast = null; this.setState({ toast: false }); }; const timer = setTimeout(close, 1000); this.closeToast = close; if (typeof document !== 'undefined') setTimeout(() => { if (this.closeToast === close) document.addEventListener('click', close, true); }, 0); };
 const before = look === null ? null : history[look];
-Object.assign(v, { isChat: onCheck || onSaved, onCheck, onSaved, chatHeader: onSaved ? 'Edit card' : 'Cards for ' + v.deck, chatBackLabel: onSaved ? 'Back to the deck' : 'Discard and go back', chatBack: onSaved ? v.toDeck : v.home,
+const toList = (more) => go('add', Object.assign({ similarPage: true, matchIds: s.matchIds || sameAs(target).map((x) => x.id), target, text: sentence }, more));
+if (fromList) {
+  const left = (s.matchIds || sameAs(target).map((x) => x.id)).filter((i) => i !== draft.id);
+  v.confirmDelete = go('add', { similarPage: left.length > 0, matchIds: left, target, text: sentence, notes: notes.filter((n) => n.id !== draft.id) });
+}
+Object.assign(v, { isChat: onCheck || onSaved, onCheck, onSaved, chatHeader: onSaved ? 'Edit card' : 'Cards for ' + v.deck, chatBackLabel: fromList ? 'Back to the cards' : onSaved ? 'Back to the deck' : 'Discard and go back', chatBack: fromList ? toList() : onSaved ? v.toDeck : v.home,
   comparing: look !== null, pencilling: look === null && pencilling, talking: look === null && !pencilling, latest, older: before || latest, olderTag: !before ? '' : before.asked ? 'After “' + before.asked + '”' : before.edited ? 'After your edit' : 'The starting card',
   thread: history.map((x, i) => ({ asked: x.asked, edited: x.edited, word: x.word, translation: x.translation, explanation: x.explanation, label: i === history.length - 1 ? 'The card now' : 'Look at this earlier card', look: tap(i) })), noMessages: history.length === 1 && !s.waiting,
   closeOlder: () => this.setState({ look: null }), askRewind: () => this.setState({ history, look, popup: 'rewind' }), revert: () => this.setState({ history: history.slice(0, look + 1), look: null, popup: null }),
   pencil: () => this.setState({ history, editing: true, edit: latest }), editWord: edit.word, editTranslation: edit.translation, editExplanation: edit.explanation, setEditWord: type('word'), setEditTranslation: type('translation'), setEditExplanation: type('explanation'), doneEditing,
   toast: !!s.toast, waiting: s.waiting || '', message: s.message || '', setMessage: (e) => this.setState({ message: e.target.value }), noMessage: !(s.message || '').trim() || !!s.waiting, send_message: sendMessage,
-  saveNew: v.save, cardSaved: fieldsOf(notes.find((n) => n.id === draft.id) || draft), saveCard: go('cards', { notes: notes.map((n) => (n.id === draft.id ? Object.assign({}, n, latest) : n)) }) });
+  saveNew: v.save, cardSaved: fieldsOf(notes.find((n) => n.id === draft.id) || draft), saveCard: ((saved) => (fromList ? toList({ notes: saved }) : go('cards', { notes: saved })))(notes.map((n) => (n.id === draft.id ? Object.assign({}, n, latest) : n))) });
 const expanded = s.expanded === undefined ? start === 'subdecksOpen' : s.expanded;
 const inside = (name, counts, level) => [name, ...counts, go('cards', { deck: name, query: '' }), go('add', { deck: name, text: '' }), v.hasTurkish && !gone[name] && expanded, level];
 v.decks = [['Turkish', v.newCount, 3, 24, v.openTurkish, v.addTurkish, v.hasTurkish], inside('Verbs', [3, 1, 10], 1), inside('Food', [2, 0, 6], 1), ['English', 12, 0, 41, v.openEnglish, v.addEnglish, v.hasEnglish], ['German', 5, 1, 8, v.openGerman, v.addGerman, v.hasGerman]]
