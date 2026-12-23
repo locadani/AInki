@@ -4,7 +4,7 @@
 	of this screen, each an entry of the history, so that "back" leaves one.
 -->
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, api } from '#lib/api.ts';
@@ -77,10 +77,26 @@
 	const busy = $derived(checking || making || hearing);
 	/** The cards of the deck that already have the word. */
 	let found = $state<Note[]>([]);
-	// After a reload there is nothing found, and so no list.
-	const listing = $derived(!!page.state.same && found.length > 0);
+	/** The word they have. */
+	let foundFor = '';
+	/** Whether the cards found still go with what the screen shows. */
+	const current = () => found.length > 0 && word === foundFor && !making && !cards;
+	const listing = $derived(!!page.state.same && current());
 	/** The card of the list that is open. */
-	const opened = $derived(found.find((note) => note.id === page.state.card)?.id);
+	const opened = $derived(listing ? found.find((note) => note.id === page.state.card)?.id : undefined);
+
+	// "Forward", "back" or a reload can arrive at a step that is no more: its list
+	// or its card is gone. It is passed over. Only the arrival is looked at.
+	$effect(() => {
+		const { same, card } = page.state;
+		untrack(() => {
+			if (same && (!current() || (card && !found.some((note) => note.id === card)))) history.back();
+		});
+	});
+
+	/** Shows a step of this screen: the list, or one of its cards. */
+	const step = (card?: string) =>
+		goto('', { shallow: true, persistState: true, state: { same: true, card } });
 	/** Whether the last thing done here was saving cards. */
 	let saved = $state(false);
 	/** While a save is on its way: what is typed then would not be sent. */
@@ -133,7 +149,8 @@
 			if (left) return;
 			if (same.length) {
 				found = same;
-				await goto('', { shallow: true, state: { same: true } });
+				foundFor = word;
+				await step();
 				return;
 			}
 		} catch (caught) {
@@ -163,6 +180,8 @@
 		found = found.filter((note) => note.id !== id);
 		// With no card left there is no list to go back to.
 		if (open(id)) history.go(found.length ? -1 : -2);
+		// Answered late, on the list: it has just lost its last card.
+		else if (!left && !found.length && page.state.same && !page.state.card) history.back();
 	}
 
 	const make = once(async () => {
@@ -266,7 +285,7 @@
 			{#each found as note (note.id)}
 				<SameWord
 					fields={note}
-					onpress={() => goto('', { shallow: true, state: { same: true, card: note.id } })}
+					onpress={() => step(note.id)}
 				/>
 			{/each}
 		</div>

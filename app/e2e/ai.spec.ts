@@ -844,3 +844,69 @@ test('the sentence box is as wide as its text needs, up to the whole line', asyn
 	// What does not fit is scrolled to, inside the box.
 	expect(await sentence.evaluate((box) => box.scrollWidth > box.clientWidth)).toBe(true);
 });
+
+/** Steps of the history that are left behind are passed over, not shown. */
+const forward = (page: Page) => page.evaluate(() => history.forward());
+const inputOfEv = async (page: Page) => {
+	await expect(field(page, 'Word')).toHaveValue('ev');
+	await expect(listed(page)).toBeHidden();
+};
+
+test('forward after saving new cards does not bring the old list back', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await button(page, 'Make new card').click();
+	await button(page, 'Save 2 cards').click();
+	await expect(text(page, '2 cards saved to Turkish')).toBeVisible();
+	await forward(page);
+	await page.waitForTimeout(500);
+	await expect(listed(page)).toBeHidden();
+	await expect(field(page, 'Word')).toHaveValue('');
+	await button(page, 'Back to decks').click();
+	await expect(heading(page, 'Decks')).toBeVisible();
+});
+
+test('forward to a deleted card stays one "back" from the word', async ({ page }) => {
+	await withEv(page);
+	await button(page, 'Write it yourself').click();
+	await field(page, 'Word').fill('ev');
+	await field(page, 'Translation').fill('dimora');
+	await button(page, 'Done').click();
+	await button(page, 'Save 2 cards').click();
+	await expect(field(page, 'Word')).toHaveValue('');
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await button(page, 'Delete card').click();
+	await inDialog(page, 'Delete this card?', 'Delete').click();
+	await expect(listed(page)).toBeVisible();
+	await forward(page);
+	await page.waitForTimeout(500);
+	await button(page, 'Back to the word').click();
+	await inputOfEv(page);
+});
+
+test('after a reload on a card, one "back" leaves the screen', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await expect(heading(page, 'Edit card')).toBeVisible();
+	await page.reload();
+	await inputOfEv(page);
+	await page.goBack();
+	await expect(heading(page, 'Decks')).toBeVisible();
+});
+
+test('forward after "Make new card" does not cover the new cards', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await button(page, 'Back to the cards').click();
+	await button(page, 'Make new card').click();
+	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
+	for (let i = 0; i < 2; i++) {
+		await forward(page);
+		await page.waitForTimeout(500);
+	}
+	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
+	await expect(heading(page, 'Edit card')).toBeHidden();
+});
