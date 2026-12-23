@@ -107,6 +107,15 @@ pub async fn create(
     Ok(())
 }
 
+/// A text as words are compared, in SQL: without capitals, and with Turkish I,
+/// ı, İ and i all counting as i. `lower` alone keeps ı and i apart, and a phone
+/// may capitalise the first letter of what is typed.
+macro_rules! folded {
+    ($text:literal) => {
+        concat!("lower(translate(", $text, ", 'İı', 'ii'))")
+    };
+}
+
 /// The notes of the deck and of every deck inside it whose word or translation
 /// holds `query`, without the spaces around it, oldest first. An empty query
 /// finds them all.
@@ -118,21 +127,50 @@ pub async fn search(
 ) -> Result<Vec<NoteRow>> {
     // Only the user's decks, so only the user's notes.
     let decks = decks::subtree(pool, user_id, deck_id).await?;
-    // `strpos`, unlike `like`, gives no character a meaning of its own. Turkish
-    // I, ı, İ and i all count as i: `lower` alone keeps ı and i apart, and a
-    // phone may capitalise the first letter of what is typed.
-    let notes = sqlx::query_as(
+    // `strpos`, unlike `like`, gives no character a meaning of its own.
+    let notes = sqlx::query_as(concat!(
         "select id, fields->>'Word' as word, fields->>'Translation' as translation
          from notes
          where deck_id = any($1) and deleted_at is null
-             and (strpos(lower(translate(fields->>'Word', 'İı', 'ii')),
-                      lower(translate($2, 'İı', 'ii'))) > 0
-                 or strpos(lower(translate(fields->>'Translation', 'İı', 'ii')),
-                      lower(translate($2, 'İı', 'ii'))) > 0)
+             and (strpos(",
+        folded!("fields->>'Word'"),
+        ", ",
+        folded!("$2"),
+        ") > 0 or strpos(",
+        folded!("fields->>'Translation'"),
+        ", ",
+        folded!("$2"),
+        ") > 0)
          order by created_at, id",
-    )
+    ))
     .bind(decks)
     .bind(query.trim())
+    .fetch_all(pool)
+    .await?;
+    Ok(notes)
+}
+
+/// The notes of this deck alone whose word is `word`, without the spaces around
+/// it, oldest first. An empty word finds none: every note has a word.
+pub async fn same_word(
+    pool: &PgPool,
+    user_id: Uuid,
+    deck_id: Uuid,
+    word: &str,
+) -> Result<Vec<Note>> {
+    decks::find(pool, user_id, deck_id).await?;
+    let notes = sqlx::query_as(concat!(
+        "select id, deck_id, fields->>'Word' as word,
+             fields->>'Translation' as translation, fields->>'Explanation' as explanation
+         from notes
+         where deck_id = $1 and deleted_at is null and ",
+        folded!("fields->>'Word'"),
+        " = ",
+        folded!("$2"),
+        " order by created_at, id",
+    ))
+    .bind(deck_id)
+    .bind(word.trim())
     .fetch_all(pool)
     .await?;
     Ok(notes)
