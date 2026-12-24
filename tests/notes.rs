@@ -278,6 +278,60 @@ async fn search_knows_no_difference_between_i_with_and_without_a_dot(pool: PgPoo
     }
 }
 
+/// The cards answered for `word`: their translations, in the order listed.
+async fn same(client: &mut Client, deck: Uuid, word: &str) -> Vec<String> {
+    let path = format!("/api/decks/{deck}/notes/same?word={}", encoded(word));
+    let (status, body) = client.get(&path).await;
+    assert_eq!(status, 200, "{body}");
+    body.as_array()
+        .unwrap()
+        .iter()
+        .map(|note| note["translation"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[sqlx::test]
+async fn the_same_word_is_found(pool: PgPool) {
+    let (mut a, _) = user(&pool, "anna").await;
+    let turkish = deck(&mut a, "Turkish", None).await;
+    let verbs = deck(&mut a, "Verbs", Some(turkish)).await;
+    let face = new_id();
+    let note = fields("yüz", "faccia", "Yüzüm.\nLa mia faccia.");
+    assert_eq!(create(&mut a, turkish, face, note).await, done());
+    made(&mut a, turkish, "yüz", "cento").await;
+    made(&mut a, turkish, "yüzmek", "nuotare").await;
+    made(&mut a, turkish, "Kız", "ragazza").await;
+    made(&mut a, verbs, "yüz", "nuota").await;
+    let gone = made(&mut a, turkish, "yüz", "superficie").await;
+    assert_eq!(delete(&mut a, gone).await, done());
+
+    assert_eq!(same(&mut a, turkish, "yüz").await, ["faccia", "cento"]);
+    assert_eq!(same(&mut a, turkish, " YÜZ ").await, ["faccia", "cento"]);
+    assert_eq!(same(&mut a, turkish, "kiz").await, ["ragazza"]);
+    for word in ["yü", "faccia", "", "  "] {
+        assert_eq!(
+            same(&mut a, turkish, word).await,
+            Vec::<String>::new(),
+            "{word}"
+        );
+    }
+
+    // A card is answered whole, to be shown and opened.
+    let path = format!("/api/decks/{turkish}/notes/same?word={}", encoded("yüz"));
+    let (_, body) = a.get(&path).await;
+    assert_eq!(
+        body[0],
+        json!({"id": face, "deck_id": turkish, "word": "yüz", "translation": "faccia",
+            "explanation": "Yüzüm.\nLa mia faccia."})
+    );
+
+    let (mut b, _) = user(&pool, "bruno").await;
+    assert_eq!(b.get(&path).await, refused(404, "not_found"));
+    let (status, _) = a.delete(&format!("/api/decks/{turkish}"), json!({})).await;
+    assert_eq!(status, 200);
+    assert_eq!(a.get(&path).await, refused(404, "not_found"));
+}
+
 #[sqlx::test]
 async fn deleting_a_note_deletes_both_cards(pool: PgPool) {
     let (mut a, _) = user(&pool, "anna").await;

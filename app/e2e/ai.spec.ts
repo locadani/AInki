@@ -663,3 +663,269 @@ voiceTest('leaving the screen cancels the recording and lets the microphone go',
 	await page.waitForTimeout(500);
 	expect(voice.sent).toHaveLength(0);
 });
+
+/** On the add screen of a deck that has a card with the word "ev". */
+async function withEv(page: Page): Promise<string> {
+	const username = await adding(page);
+	await button(page, 'Write it yourself').click();
+	await field(page, 'Word').fill('ev');
+	await field(page, 'Translation').fill('casa');
+	await button(page, 'Done').click();
+	await button(page, 'Save 2 cards').click();
+	await expect(text(page, '2 cards saved to Turkish')).toBeVisible();
+	return username;
+}
+
+/** How many times the AI was asked for a card from here on. */
+function aiCalls(page: Page): () => number {
+	let calls = 0;
+	page.on('request', (request) => {
+		if (request.url().endsWith('/ai/card')) calls += 1;
+	});
+	return () => calls;
+}
+
+const listed = (page: Page) => heading(page, 'Already in this deck');
+
+test('a word already in the deck is shown before the AI is asked', async ({ page }) => {
+	await withEv(page);
+	const calls = aiCalls(page);
+	await make(page, ' EV ', 'Ev büyük.');
+	await expect(listed(page)).toBeVisible();
+	await expect(miniature(page, 'casa')).toBeVisible();
+
+	await button(page, 'Back to the word').click();
+	await expect(field(page, 'Word')).toHaveValue(' EV ');
+	await expect(field(page, 'Sentence')).toHaveValue('Ev büyük.');
+	// The list is left behind: "back" now leaves the screen.
+	await button(page, 'Make cards').click();
+	await expect(listed(page)).toBeVisible();
+	await page.goBack();
+	await expect(field(page, 'Word')).toHaveValue(' EV ');
+	await page.goBack();
+	await expect(heading(page, 'Decks')).toBeVisible();
+	expect(calls()).toBe(0);
+});
+
+test('a new card is made for a word already in the deck when asked', async ({ page }) => {
+	await withEv(page);
+	const calls = aiCalls(page);
+	await make(page, 'ev');
+	await button(page, 'Make new card').click();
+	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
+	expect(calls()).toBe(1);
+});
+
+test('a card of the list is opened, changed and returned from', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await expect(heading(page, 'Edit card')).toBeVisible();
+	await rewrite(page, { Translation: 'dimora' });
+	await button(page, 'Save').click();
+	await expect(miniature(page, 'dimora')).toBeVisible();
+
+	await miniature(page, 'dimora').click();
+	await button(page, 'Back to the cards').click();
+	await expect(listed(page)).toBeVisible();
+	await miniature(page, 'dimora').click();
+	await page.goBack();
+	await expect(listed(page)).toBeVisible();
+});
+
+test('deleting the last card of the list returns to the word', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await button(page, 'Delete card').click();
+	await inDialog(page, 'Delete this card?', 'Delete').click();
+	await expect(field(page, 'Word')).toHaveValue('ev');
+	await page.goBack();
+	await expect(heading(page, 'Decks')).toBeVisible();
+});
+
+test('a word that cannot be looked for is not sent to the AI', async ({ page }) => {
+	await withEv(page);
+	const calls = aiCalls(page);
+	await page.route('**/notes/same*', (route) => route.abort());
+	await make(page, 'ev');
+	await expect(alert(page)).toHaveText(FAILED);
+	await expect(field(page, 'Word')).toHaveValue('ev');
+	expect(calls()).toBe(0);
+});
+
+test('"Make cards" tapped twice looks for the word once', async ({ page }) => {
+	await withEv(page);
+	await field(page, 'Word').fill('ev');
+	await button(page, 'Make cards').dblclick();
+	await expect(listed(page)).toBeVisible();
+	await page.goBack();
+	await expect(field(page, 'Word')).toHaveValue('ev');
+});
+
+test('a reload on a card of the list shows the word again', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await expect(heading(page, 'Edit card')).toBeVisible();
+	await page.reload();
+	await expect(field(page, 'Word')).toHaveValue('ev');
+});
+
+/** Holds back every change of a note until the returned function is called. */
+async function holdChanges(page: Page): Promise<() => Promise<void>> {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/api/notes/*', async (route) => {
+		if (route.request().method() === 'GET') return route.continue();
+		await held;
+		await route.continue();
+	});
+	return async () => {
+		const answered = page.waitForResponse((response) => response.url().includes('/api/notes/'));
+		release();
+		await answered;
+	};
+}
+
+test('a save answered after the card was left changes its row and nothing else', async ({
+	page
+}) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await rewrite(page, { Translation: 'dimora' });
+	const answer = await holdChanges(page);
+	await button(page, 'Save').click();
+	await button(page, 'Back to the cards').click();
+	await answer();
+	await expect(miniature(page, 'dimora')).toBeVisible();
+	await expect(listed(page)).toBeVisible();
+});
+
+test('a delete answered after the card was left takes its row away', async ({ page }) => {
+	await withEv(page);
+	await button(page, 'Write it yourself').click();
+	await field(page, 'Word').fill('ev');
+	await field(page, 'Translation').fill('dimora');
+	await button(page, 'Done').click();
+	await button(page, 'Save 2 cards').click();
+	await expect(field(page, 'Word')).toHaveValue('');
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	const answer = await holdChanges(page);
+	await button(page, 'Delete card').click();
+	await inDialog(page, 'Delete this card?', 'Delete').click();
+	await page.goBack();
+	await expect(listed(page)).toBeVisible();
+	await answer();
+	await expect(miniature(page, 'casa')).toBeHidden();
+	await expect(miniature(page, 'dimora')).toBeVisible();
+	await expect(listed(page)).toBeVisible();
+});
+
+test('the sentence box is as wide as its text needs, up to the whole line', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await adding(page);
+	const sentence = field(page, 'Sentence');
+	const width = async (label: string) => (await field(page, label).boundingBox())!.width;
+	const line = await width('Word');
+	const least = await width('Sentence');
+	expect(least).toBeLessThan(line - 40);
+
+	await sentence.fill('Ev');
+	expect(await width('Sentence')).toBe(least);
+	await sentence.fill('Ev çok büyük ve çok güzel.');
+	expect(await width('Sentence')).toBeGreaterThan(least);
+	expect(await width('Sentence')).toBeLessThanOrEqual(line);
+
+	await sentence.fill('Ev çok büyük ve çok güzel. '.repeat(8));
+	expect(await width('Sentence')).toBe(line);
+	// What does not fit is scrolled to, inside the box.
+	expect(await sentence.evaluate((box) => box.scrollWidth > box.clientWidth)).toBe(true);
+});
+
+/** Steps of the history that are left behind are passed over, not shown. */
+const forward = (page: Page) => page.evaluate(() => history.forward());
+const inputOfEv = async (page: Page) => {
+	await expect(field(page, 'Word')).toHaveValue('ev');
+	await expect(listed(page)).toBeHidden();
+};
+
+test('forward after saving new cards does not bring the old list back', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await button(page, 'Make new card').click();
+	await button(page, 'Save 2 cards').click();
+	await expect(text(page, '2 cards saved to Turkish')).toBeVisible();
+	await forward(page);
+	await page.waitForTimeout(500);
+	await expect(listed(page)).toBeHidden();
+	await expect(field(page, 'Word')).toHaveValue('');
+	await button(page, 'Back to decks').click();
+	await expect(heading(page, 'Decks')).toBeVisible();
+});
+
+test('forward to a deleted card stays one "back" from the word', async ({ page }) => {
+	await withEv(page);
+	await button(page, 'Write it yourself').click();
+	await field(page, 'Word').fill('ev');
+	await field(page, 'Translation').fill('dimora');
+	await button(page, 'Done').click();
+	await button(page, 'Save 2 cards').click();
+	await expect(field(page, 'Word')).toHaveValue('');
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await button(page, 'Delete card').click();
+	await inDialog(page, 'Delete this card?', 'Delete').click();
+	await expect(listed(page)).toBeVisible();
+	await forward(page);
+	await page.waitForTimeout(500);
+	await button(page, 'Back to the word').click();
+	await inputOfEv(page);
+});
+
+test('after a reload on a card, one "back" leaves the screen', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await expect(heading(page, 'Edit card')).toBeVisible();
+	await page.reload();
+	await inputOfEv(page);
+	await page.goBack();
+	await expect(heading(page, 'Decks')).toBeVisible();
+});
+
+test('forward after "Make new card" does not cover the new cards', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await miniature(page, 'casa').click();
+	await button(page, 'Back to the cards').click();
+	await button(page, 'Make new card').click();
+	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
+	for (let i = 0; i < 2; i++) {
+		await forward(page);
+		await page.waitForTimeout(500);
+	}
+	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
+	await expect(heading(page, 'Edit card')).toBeHidden();
+});
+
+test('a card of the list that cannot be loaded can be left', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await page.route('**/api/notes/*', (route) => route.abort());
+	await miniature(page, 'casa').click();
+	await expect(alert(page)).toHaveText(FAILED);
+	await button(page, 'Back to the cards').click();
+	await expect(listed(page)).toBeVisible();
+});
+
+test('the page of a card that cannot be loaded leads to the decks', async ({ page }) => {
+	await onCard(page);
+	await page.route('**/api/notes/*', (route) => route.abort());
+	await page.reload();
+	await expect(alert(page)).toHaveText(FAILED);
+	await button(page, 'Back to decks').click();
+	await expect(heading(page, 'Decks')).toBeVisible();
+});

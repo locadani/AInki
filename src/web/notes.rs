@@ -15,6 +15,7 @@ use crate::{AppState, core::notes};
 pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/decks/{id}/notes", get(search).post(create))
+        .route("/decks/{id}/notes/same", get(same))
         .route("/notes/{id}", get(note).put(update).delete(delete))
 }
 
@@ -31,6 +32,21 @@ async fn search(
     Query(search): Query<Search>,
 ) -> Result<axum::Json<Vec<notes::NoteRow>>, ApiError> {
     let found = notes::search(&state.pool, user.id, deck_id, &search.q).await?;
+    Ok(axum::Json(found))
+}
+
+#[derive(Deserialize)]
+struct Same {
+    word: String,
+}
+
+async fn same(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(deck_id): Path<Uuid>,
+    Query(same): Query<Same>,
+) -> Result<axum::Json<Vec<notes::Note>>, ApiError> {
+    let found = notes::same_word(&state.pool, user.id, deck_id, &same.word).await?;
     Ok(axum::Json(found))
 }
 

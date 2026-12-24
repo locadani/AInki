@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared: Same word</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3b36c9}a:hover{color:#2a2699}
+button,input,textarea{font-family:inherit;color:inherit}
+button{cursor:pointer;border:0}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #f0a92e;outline-offset:2px}
+</style>
+</helmet>
+<button onClick="{{ press }}" style="cursor:pointer;box-sizing:border-box;width:100%;background:#fff;border:1px solid #dde2ea;border-radius:16px;padding:12px 16px;display:flex;flex-direction:column;gap:4px;color:#14213d;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;text-align:left"><b style="font-size:18px">{{ word }} · {{ translation }}</b><span style="font-size:13px;line-height:1.5;color:#56627a;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ explanation }}</span></button>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"word": {"editor": null}, "translation": {"editor": null}, "explanation": {"editor": null}, "onPress": {"editor": null}, "$preview": {"width": 390, "height": 100}}'>
+class Component extends DCLogic { renderVals() { const p = this.props; return { word: p.word || 'kitap', translation: p.translation || 'libro', explanation: p.explanation || 'kitap (libro).', press: () => { if (p.onPress) p.onPress(); } }; } }
+</script>
+</body>
+</html>
