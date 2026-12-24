@@ -138,22 +138,22 @@ test('the add screen asks for a word, and a sentence if there is one', async ({ 
 	await expect(field(page, 'Sentence')).toHaveAttribute('maxlength', '500');
 	await expect(field(page, 'Sentence')).toHaveAttribute('placeholder', 'A sentence with the word');
 	await expect(page.getByRole('textbox')).toHaveCount(2);
-	// Back, a mic for each field, "Write it yourself": and nothing to make cards from.
-	await expect(page.getByRole('button')).toHaveCount(VOICE ? 4 : 2);
+	// Back, a mic for each field, "Make cards" and "Write it yourself".
+	await expect(page.getByRole('button')).toHaveCount(VOICE ? 5 : 3);
 	await expect(button(page, 'Say the word')).toHaveCount(VOICE ? 1 : 0);
 	await expect(button(page, 'Say the sentence')).toHaveCount(VOICE ? 1 : 0);
 
 	// The sentence is optional: alone it makes nothing.
 	await field(page, 'Sentence').fill('Ev büyük.');
-	await expect(button(page, 'Make cards')).toHaveCount(0);
+	await expect(button(page, 'Make cards')).toBeDisabled();
 	await field(page, 'Word').fill('  ');
-	await expect(button(page, 'Make cards')).toHaveCount(0);
+	await expect(button(page, 'Make cards')).toBeDisabled();
 	await field(page, 'Word').fill('ev');
-	await expect(button(page, 'Make cards')).toBeVisible();
+	await expect(button(page, 'Make cards')).toBeEnabled();
 	await field(page, 'Sentence').fill('');
-	await expect(button(page, 'Make cards')).toBeVisible();
+	await expect(button(page, 'Make cards')).toBeEnabled();
 	await field(page, 'Word').fill('');
-	await expect(button(page, 'Make cards')).toHaveCount(0);
+	await expect(button(page, 'Make cards')).toBeDisabled();
 });
 
 test('a word makes cards to check and save', async ({ page }) => {
@@ -175,7 +175,7 @@ test('a word makes cards to check and save', async ({ page }) => {
 	await expect(heading(page, 'Add to Turkish')).toBeVisible();
 	await expect(field(page, 'Word')).toHaveValue('');
 	await expect(field(page, 'Sentence')).toHaveValue('');
-	await expect(button(page, 'Make cards')).toHaveCount(0);
+	await expect(button(page, 'Make cards')).toBeDisabled();
 	expect(stored(username)).toBe('ev/la casa');
 });
 
@@ -507,7 +507,7 @@ voiceTest('the sentence mic fills the sentence only, and makes no card', async (
 	await expect(field(page, 'Word')).toHaveValue('');
 	await expect(button(page, 'Say the sentence')).toHaveCount(0);
 	await expect(button(page, 'Say the word')).toBeVisible();
-	await expect(button(page, 'Make cards')).toHaveCount(0);
+	await expect(button(page, 'Make cards')).toBeDisabled();
 });
 
 voiceTest('the recording goes as one multipart "audio" and the microphone is let go', async ({
@@ -824,25 +824,36 @@ test('a delete answered after the card was left takes its row away', async ({ pa
 	await expect(listed(page)).toBeVisible();
 });
 
-test('the sentence box is as wide as its text needs, up to the whole line', async ({ page }) => {
+test('the sentence box is as wide as the line and grows taller with its text', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await adding(page);
 	const sentence = field(page, 'Sentence');
-	const width = async (label: string) => (await field(page, label).boundingBox())!.width;
-	const line = await width('Word');
-	const least = await width('Sentence');
-	expect(least).toBeLessThan(line - 40);
-
-	await sentence.fill('Ev');
-	expect(await width('Sentence')).toBe(least);
-	await sentence.fill('Ev çok büyük ve çok güzel.');
-	expect(await width('Sentence')).toBeGreaterThan(least);
-	expect(await width('Sentence')).toBeLessThanOrEqual(line);
+	const size = async (label: string) => (await field(page, label).boundingBox())!;
+	const word = await size('Word');
+	const empty = await size('Sentence');
+	expect(empty.width).toBe(word.width);
+	expect(empty.height).toBe(word.height);
 
 	await sentence.fill('Ev çok büyük ve çok güzel. '.repeat(8));
-	expect(await width('Sentence')).toBe(line);
-	// What does not fit is scrolled to, inside the box.
-	expect(await sentence.evaluate((box) => box.scrollWidth > box.clientWidth)).toBe(true);
+	const long = await size('Sentence');
+	expect(long.width).toBe(word.width);
+	expect(long.height).toBeGreaterThan(empty.height * 2);
+	// All of the text shows: nothing to scroll to, either way.
+	expect(
+		await sentence.evaluate(
+			(box) => box.scrollWidth <= box.clientWidth && box.scrollHeight <= box.clientHeight
+		)
+	).toBe(true);
+
+	await sentence.fill('');
+	expect((await size('Sentence')).height).toBe(empty.height);
+
+	// It wraps, but it stays one sentence: no line breaks, typed or pasted.
+	await sentence.fill('Ev');
+	await sentence.press('Enter');
+	await expect(sentence).toHaveValue('Ev');
+	await sentence.fill('Ev\nbüyük.');
+	await expect(sentence).toHaveValue('Ev büyük.');
 });
 
 /** Steps of the history that are left behind are passed over, not shown. */

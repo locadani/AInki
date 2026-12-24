@@ -372,9 +372,7 @@
 			</div>
 			<div class="make">
 				{#if failure}<Notice kind="error" text={errorText(failure)} />{/if}
-				{#if word.trim()}
-					<Button label={t('make_cards')} disabled={busy} onpress={lookUp} />
-				{/if}
+				<Button label={t('make_cards')} disabled={busy || !word.trim()} onpress={lookUp} />
 			</div>
 		</div>
 	{/if}
