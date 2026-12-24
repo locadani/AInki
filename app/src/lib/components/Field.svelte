@@ -33,8 +33,7 @@
 		/** The latest date of a `date` field. */
 		max?: string;
 		readonly?: boolean;
-		/** The box is as wide as its placeholder, or its text if that is longer, up
-		 * to the whole line. Only for a box of one line. */
+		/** One line of text that wraps, in a box that grows as tall as it needs. */
 		grows?: boolean;
 		/** With it, the label has an (i) button that explains the field. */
 		tip?: string;
@@ -48,6 +47,17 @@
 
 	function typed(event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
 		value = event.currentTarget.value;
+	}
+
+	// A box that grows wraps its text, but still takes no line breaks.
+	function wrapped(event: Event & { currentTarget: HTMLTextAreaElement }) {
+		const text = event.currentTarget.value.replace(/[\r\n]+/g, ' ');
+		if (text !== event.currentTarget.value) event.currentTarget.value = text;
+		value = text;
+	}
+
+	function enter(event: KeyboardEvent) {
+		if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
 	}
 </script>
 
@@ -75,29 +85,36 @@
 			{readonly}
 			oninput={typed}
 		></textarea>
-	{:else}
-		<!-- The two copies of the text, unseen, give a box that grows its width. -->
-		<span
-			class:grows
-			class:whole={!grows}
-			data-placeholder={grows ? placeholder : undefined}
-			data-value={grows ? value : undefined}
-		>
-			<input
+	{:else if grows}
+		<!-- An unseen copy of the text gives the box its height. -->
+		<span class="grows" data-value={value}>
+			<textarea
 				class="control"
 				aria-label={label}
-				type={inputmode ? 'text' : type}
-				{inputmode}
 				{value}
+				rows="1"
 				{maxlength}
 				{placeholder}
 				{autocomplete}
-				{max}
 				{readonly}
-				size={grows ? 1 : undefined}
-				oninput={typed}
-			/>
+				onkeydown={enter}
+				oninput={wrapped}
+			></textarea>
 		</span>
+	{:else}
+		<input
+			class="control"
+			aria-label={label}
+			type={inputmode ? 'text' : type}
+			{inputmode}
+			{value}
+			{maxlength}
+			{placeholder}
+			{autocomplete}
+			{max}
+			{readonly}
+			oninput={typed}
+		/>
 	{/if}
 	{#if hint}<small>{hint}</small>{/if}
 </label>
@@ -139,42 +156,39 @@
 		line-height: 1.4;
 	}
 
-	.whole {
-		display: contents;
-	}
-
 	.grows {
-		display: inline-grid;
-		grid-template-columns: minmax(0, max-content);
-		align-self: flex-start;
-		max-width: 100%;
+		display: grid;
 	}
 
-	.grows > * {
-		grid-area: 1 / 1;
-	}
-
-	/* As the text in the box is set, with room for the caret. */
-	.grows::before,
+	.grows > *,
 	.grows::after {
 		grid-area: 1 / 1;
-		visibility: hidden;
+		min-width: 0;
+	}
+
+	/* The box and the copy of its text are set alike: one line is 52px tall. */
+	.grows > textarea.control,
+	.grows::after {
 		box-sizing: border-box;
-		height: 0;
-		overflow: hidden;
-		padding: 0 14px 0 12px;
-		border: 1.5px solid transparent;
+		min-height: 52px;
+		padding: 11.75px 12px;
 		font-size: 17px;
 		font-weight: 400;
-		white-space: pre;
+		line-height: 1.5;
+		white-space: pre-wrap;
+		overflow-wrap: break-word;
 	}
 
-	.grows::before {
-		content: attr(data-placeholder);
+	.grows > textarea.control {
+		height: 100%;
+		resize: none;
+		overflow: hidden;
 	}
 
 	.grows::after {
-		content: attr(data-value);
+		content: attr(data-value) ' ';
+		visibility: hidden;
+		border: 1.5px solid transparent;
 	}
 
 	textarea.control {
