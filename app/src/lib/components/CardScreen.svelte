@@ -14,17 +14,22 @@
 	import Failed from './Failed.svelte';
 	import Notice from './Notice.svelte';
 	import SaveButton from './SaveButton.svelte';
+	import ScreenHeader from './ScreenHeader.svelte';
 
 	let {
 		noteId,
 		backLabel,
+		failedBackLabel = backLabel,
 		onback,
 		onsaved,
 		ondeleted
 	}: {
 		noteId: string;
 		backLabel: string;
-		/** Each is given the card's deck: where to go is the screen's to say. A save
+		/** For "<" on a card that could not be loaded, if it leads elsewhere. */
+		failedBackLabel?: string;
+		/** Each is given the card's deck, empty if the card could not be loaded:
+		 * where to go is the screen's to say. A save
 		 * or a delete may be answered after this screen has gone, so they also name
 		 * the card. */
 		onback: (deckId: string) => void;
@@ -103,6 +108,7 @@
 </script>
 
 {#if failed}
+	<ScreenHeader title={t('edit_card')} backLabel={failedBackLabel} onback={() => onback(deckId)} />
 	<Failed />
 {:else if chat}
 	<CardChat

@@ -910,3 +910,22 @@ test('forward after "Make new card" does not cover the new cards', async ({ page
 	await expect(heading(page, 'Cards for Turkish')).toBeVisible();
 	await expect(heading(page, 'Edit card')).toBeHidden();
 });
+
+test('a card of the list that cannot be loaded can be left', async ({ page }) => {
+	await withEv(page);
+	await make(page, 'ev');
+	await page.route('**/api/notes/*', (route) => route.abort());
+	await miniature(page, 'casa').click();
+	await expect(alert(page)).toHaveText(FAILED);
+	await button(page, 'Back to the cards').click();
+	await expect(listed(page)).toBeVisible();
+});
+
+test('the page of a card that cannot be loaded leads to the decks', async ({ page }) => {
+	await onCard(page);
+	await page.route('**/api/notes/*', (route) => route.abort());
+	await page.reload();
+	await expect(alert(page)).toHaveText(FAILED);
+	await button(page, 'Back to decks').click();
+	await expect(heading(page, 'Decks')).toBeVisible();
+});

@@ -64,8 +64,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 </div></div>
 <div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:700;font-size:15px">Sentence</span>
 <div style="display:flex;gap:10px;align-items:center">
-<div style="flex:1;min-width:0"><dc-import name="Field" label="Sentence" hide-label="{{ true }}" placeholder="A sentence with the word" value="{{ text }}" on-change="{{ type }}" hint-size="100%,52px"></dc-import></div>
-<button onClick="{{ listenSentence }}" aria-label="Say the sentence" style="flex:none;height:52px;width:52px;border-radius:999px;background:#ffc247;color:#14213d;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+<div style="flex:0 1 {{ sentenceWidth }};min-width:0"><dc-import name="Field" label="Sentence" hide-label="{{ true }}" placeholder="A sentence with the word" value="{{ text }}" on-change="{{ type }}" hint-size="100%,52px"></dc-import></div>
+<button onClick="{{ listenSentence }}" aria-label="Say the sentence" style="margin-left:auto;flex:none;height:52px;width:52px;border-radius:999px;background:#ffc247;color:#14213d;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
 </div></div>
 <sc-if value="{{ hasInput }}" hint-placeholder-val="{{ false }}"><dc-import name="Button" label="Make cards" on-press="{{ send }}" hint-size="100%,52px"></dc-import></sc-if>
 </div>
@@ -518,7 +518,7 @@ hasInput: !!target.trim(),
 listenWord: () => this.setState({ screen: 'add', recording: 'word', saved: false }), listenSentence: () => this.setState({ screen: 'add', recording: 'sentence', saved: false }),
 stopRec: () => this.setState(s.recording === 'word' ? { recording: false, target: 'kitab' } : { recording: false, text: 'Masadaki kitabı gördün mü?' }),
 target, typeTarget: (e) => this.setState({ target: e.target.value }), isPreview: screen === 'preview', isStudy: screen === 'study',
-saved: !!s.saved, newCount: s.added ? 9 : 7, text: sentence, hasText: sentence.length > 0, noText: sentence.length === 0,
+saved: !!s.saved, newCount: s.added ? 9 : 7, sentenceWidth: Math.max(216, Math.round(sentence.length * 8.4) + 30) + 'px', text: sentence, hasText: sentence.length > 0, noText: sentence.length === 0,
 type: (e) => this.setState({ text: e.target.value }),
 home: go('home'), listen: () => this.setState({ screen: 'add', recording: true, saved: false }),
 send: () => { const found = sameAs(target); if (!found.length) return make(); go('add', { similarPage: true, matchIds: found.map((n) => n.id), target, text: sentence })(); },

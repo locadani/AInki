@@ -13,7 +13,8 @@
 <CardScreen
 	noteId={page.params.id as string}
 	backLabel={t('back_to_deck')}
-	onback={(deckId) => leave(deckId)}
+	failedBackLabel={t('back_to_decks')}
+	onback={(deckId) => (deckId ? leave(deckId) : leaveTo('/'))}
 	onsaved={(deckId) => leave(deckId, true)}
 	ondeleted={(deckId) => leave(deckId, true)}
 />
